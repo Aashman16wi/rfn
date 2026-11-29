@@ -5,6 +5,7 @@ mod icons;
 mod keys;
 mod preview;
 mod state;
+mod transfer;
 mod types;
 mod ui;
 

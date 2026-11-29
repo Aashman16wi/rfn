@@ -156,6 +156,8 @@ pub struct App {
     preview_generation: u64,
     /// When the file that is shown was changed the last time.
     preview_mtime: Option<std::time::SystemTime>,
+    /// The file that is shown in the preview.
+    preview_path: Option<PathBuf>,
 
     git_statuses: Vec<(PathBuf, crate::types::GitStatus)>,
     git_root: Option<PathBuf>,
@@ -251,6 +253,7 @@ impl App {
             preview_zoom: 1.0,
             preview_generation: 0,
             preview_mtime: None,
+            preview_path: None,
             git_statuses: Vec::new(),
             git_root: None,
             mode: AppMode::Normal,
@@ -476,7 +479,12 @@ impl App {
         let Some(mtime) = file_mtime(&entry.path) else {
             return;
         };
-        if self.preview_mtime == Some(mtime) {
+
+        // The time alone does not tell the files apart. Two files may
+        // have the same time, so the name of the file is looked at too.
+        if self.preview_path.as_deref() == Some(entry.path.as_path())
+            && self.preview_mtime == Some(mtime)
+        {
             return;
         }
         self.request_preview();
@@ -834,6 +842,7 @@ impl App {
         if !self.show_preview {
             self.preview_content = PreviewContent::none();
             self.preview_mtime = None;
+            self.preview_path = None;
             return;
         }
 
@@ -842,6 +851,7 @@ impl App {
             None => {
                 self.preview_content = PreviewContent::none();
                 self.preview_mtime = None;
+                self.preview_path = None;
                 return;
             }
         };
@@ -849,8 +859,10 @@ impl App {
         // Every file starts at the top, a scroll from the file before it
         // would hide the first lines of this one.
         self.preview_scroll = 0;
-        // The time of the file on the disk. It is used to notice later that
-        // the file was changed and the preview has to be made again.
+        // The file and the time it was changed. They are used to notice
+        // later that the file was changed and the preview has to be made
+        // again.
+        self.preview_path = Some(entry.path.clone());
         self.preview_mtime = file_mtime(&entry.path);
 
         self.preview_generation = self.preview_generation.wrapping_add(1);
@@ -2869,6 +2881,10 @@ async fn execute_queue_item(item: &QueueItem) -> std::result::Result<(), String>
         ));
     }
 
+    // A folder cannot be copied into itself and cannot be put over one of
+    // its own parents. Both would throw the files away.
+    crate::transfer::check_transfer(&item.src, &item.dst)?;
+
     match item.op.as_str() {
         "copy" => copy_over(item).await,
         "move" => move_over(item).await,
@@ -2876,24 +2892,52 @@ async fn execute_queue_item(item: &QueueItem) -> std::result::Result<(), String>
     }
 }
 
+/// True when the path is a folder.
+async fn is_folder(path: &Path) -> bool {
+    tokio::fs::symlink_metadata(path)
+        .await
+        .map(|meta| meta.is_dir())
+        .unwrap_or(false)
+}
+
 /// Copy to a scratch name first and only then put it in place. A copy that
 /// fails halfway through can therefore never destroy the file it replaces.
 async fn copy_over(item: &QueueItem) -> std::result::Result<(), String> {
-    let temp = temp_destination(&item.dst);
+    let src_is_folder = is_folder(&item.src).await;
+    let dst_is_folder = is_folder(&item.dst).await;
 
-    if let Err(error) = copy_path(&item.src, &temp).await {
-        let _ = remove_path(&temp).await;
+    // A folder is in the way of a file. The folder is not thrown away,
+    // because a folder can hold a whole tree.
+    if dst_is_folder && !src_is_folder {
+        return Err(format!(
+            "a folder is in the way of {}",
+            item.dst.display()
+        ));
+    }
+
+    // Two folders are merged, so the other content of the destination
+    // folder is not lost.
+    if src_is_folder && dst_is_folder {
+        return crate::transfer::merge_dir(&item.src, &item.dst).await;
+    }
+
+    let temp = crate::transfer::scratch_name(&item.dst);
+    // A scratch name of an earlier run may still be there.
+    let _ = crate::transfer::remove_path(&temp).await;
+
+    if let Err(error) = crate::transfer::copy_path(&item.src, &temp).await {
+        let _ = crate::transfer::remove_path(&temp).await;
         return Err(error);
     }
 
     if item.dst.exists() {
-        remove_path(&item.dst)
+        crate::transfer::remove_path(&item.dst)
             .await
             .map_err(|error| format!("cannot replace destination: {error}"))?;
     }
 
     if let Err(error) = tokio::fs::rename(&temp, &item.dst).await {
-        let _ = remove_path(&temp).await;
+        let _ = crate::transfer::remove_path(&temp).await;
         return Err(format!("cannot move the copy into place: {error}"));
     }
     Ok(())
@@ -2903,25 +2947,46 @@ async fn copy_over(item: &QueueItem) -> std::result::Result<(), String> {
 /// be swapped out, so the new one is built next to it first and only then put
 /// in place. Across filesystems the move falls back to copy + delete.
 async fn move_over(item: &QueueItem) -> std::result::Result<(), String> {
-    let destination_is_dir = item.dst.exists() && item.dst.is_dir();
+    let src_is_folder = is_folder(&item.src).await;
+    let dst_is_folder = is_folder(&item.dst).await;
 
+    // A folder is in the way of a file. The folder is not thrown away,
+    // because a folder can hold a whole tree.
+    if dst_is_folder && !src_is_folder {
+        return Err(format!(
+            "a folder is in the way of {}",
+            item.dst.display()
+        ));
+    }
+
+    // Two folders are merged, so the other content of the destination
+    // folder is not lost.
+    if src_is_folder && dst_is_folder {
+        crate::transfer::merge_dir(&item.src, &item.dst).await?;
+        return crate::transfer::remove_path(&item.src)
+            .await
+            .map_err(|error| format!("copied but could not remove source: {error}"));
+    }
+
+    let destination_is_dir = dst_is_folder;
     if destination_is_dir {
         // A rename cannot replace a directory, so the new folder is built
         // under a scratch name first. The old one stays untouched until the
         // copy is complete.
-        let temp = temp_destination(&item.dst);
-        if let Err(error) = copy_path(&item.src, &temp).await {
-            let _ = remove_path(&temp).await;
+        let temp = crate::transfer::scratch_name(&item.dst);
+        let _ = crate::transfer::remove_path(&temp).await;
+        if let Err(error) = crate::transfer::copy_path(&item.src, &temp).await {
+            let _ = crate::transfer::remove_path(&temp).await;
             return Err(error);
         }
-        remove_path(&item.dst)
+        crate::transfer::remove_path(&item.dst)
             .await
             .map_err(|error| format!("cannot replace destination: {error}"))?;
         if let Err(error) = tokio::fs::rename(&temp, &item.dst).await {
-            let _ = remove_path(&temp).await;
+            let _ = crate::transfer::remove_path(&temp).await;
             return Err(format!("cannot move the copy into place: {error}"));
         }
-        remove_path(&item.src)
+        crate::transfer::remove_path(&item.src)
             .await
             .map_err(|error| format!("copied but could not remove source: {error}"))
     } else {
@@ -2931,80 +2996,25 @@ async fn move_over(item: &QueueItem) -> std::result::Result<(), String> {
             Err(_) => {
                 // `rename` fails across filesystems (EXDEV). Fall back to a
                 // real copy followed by removing the source.
-                let temp = temp_destination(&item.dst);
-                if let Err(error) = copy_path(&item.src, &temp).await {
-                    let _ = remove_path(&temp).await;
+                let temp = crate::transfer::scratch_name(&item.dst);
+                let _ = crate::transfer::remove_path(&temp).await;
+                if let Err(error) = crate::transfer::copy_path(&item.src, &temp).await {
+                    let _ = crate::transfer::remove_path(&temp).await;
                     return Err(error);
                 }
                 if item.dst.exists() {
-                    remove_path(&item.dst)
+                    crate::transfer::remove_path(&item.dst)
                         .await
                         .map_err(|error| format!("cannot replace destination: {error}"))?;
                 }
                 if let Err(error) = tokio::fs::rename(&temp, &item.dst).await {
-                    let _ = remove_path(&temp).await;
+                    let _ = crate::transfer::remove_path(&temp).await;
                     return Err(format!("cannot move the copy into place: {error}"));
                 }
-                remove_path(&item.src)
+                crate::transfer::remove_path(&item.src)
                     .await
                     .map_err(|error| format!("copied but could not remove source: {error}"))
             }
         }
     }
-}
-
-/// A scratch name next to the destination, used while a copy is in flight.
-fn temp_destination(dst: &Path) -> PathBuf {
-    let name = dst
-        .file_name()
-        .map(|name| name.to_string_lossy().to_string())
-        .unwrap_or_else(|| "task".to_string());
-    let temp_name = format!(".{name}.rfn-part");
-    match dst.parent() {
-        Some(parent) => parent.join(temp_name),
-        None => PathBuf::from(temp_name),
-    }
-}
-
-/// Remove a file, a directory or a symlink (symlinks are never followed).
-async fn remove_path(path: &Path) -> std::io::Result<()> {
-    let meta = tokio::fs::symlink_metadata(path).await?;
-    if meta.is_dir() {
-        tokio::fs::remove_dir_all(path).await
-    } else {
-        tokio::fs::remove_file(path).await
-    }
-}
-
-async fn copy_path(src: &Path, dst: &Path) -> std::result::Result<(), String> {
-    if src.is_dir() {
-        copy_dir(src, dst).await.map_err(|error| error.to_string())
-    } else {
-        tokio::fs::copy(src, dst)
-            .await
-            .map(|_| ())
-            .map_err(|error| error.to_string())
-    }
-}
-
-async fn copy_dir(src: &Path, dst: &Path) -> Result<()> {
-    use std::collections::VecDeque;
-    let mut queue = VecDeque::new();
-    queue.push_back((src.to_path_buf(), dst.to_path_buf()));
-
-    while let Some((src, dst)) = queue.pop_front() {
-        tokio::fs::create_dir_all(&dst).await?;
-        let mut entries = tokio::fs::read_dir(&src).await?;
-        while let Some(entry) = entries.next_entry().await? {
-            let src_path = entry.path();
-            let dst_path = dst.join(entry.file_name());
-            let ft = entry.file_type().await?;
-            if ft.is_dir() {
-                queue.push_back((src_path, dst_path));
-            } else {
-                tokio::fs::copy(&src_path, &dst_path).await?;
-            }
-        }
-    }
-    Ok(())
 }
