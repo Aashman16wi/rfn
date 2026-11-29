@@ -176,6 +176,30 @@ def main():
     record("w closes the current tab", app.has("a.txt"), app.pane())
     app.close()
 
+    # ------------------------------------------------------ shift and tab
+    # The two tabs sit in different folders, so the breadcrumb says which
+    # one is on the screen.
+    base = tree("shifttab", files=[("one/a.txt", "a"), ("two/b.txt", "b")],
+                dirs=["one", "two"])
+    app = App(base)
+    app.key(b"l")
+    time.sleep(0.6)
+    record("the first tab is in one", app.has("one"), app.pane())
+    app.key(b"t")
+    time.sleep(0.6)
+    app.key(b"j")
+    time.sleep(0.3)
+    app.key(b"l")
+    time.sleep(0.7)
+    record("the second tab is in two", app.has("two"), app.pane())
+    app.key(b"\t")
+    time.sleep(0.7)
+    record("tab goes to the first tab", app.has("one"), app.pane())
+    app.key(b"\x1b[Z")
+    time.sleep(0.7)
+    record("shift+tab goes back to the second tab", app.has("two"), app.pane())
+    app.close()
+
     # -------------------------------------------------------- bookmarks
     base = tree("marks", dirs=["target"])
     app = App(base)
@@ -267,6 +291,40 @@ def main():
     app.key(b"c")
     time.sleep(0.5)
     record("c clears the finished tasks", app.has("cleared"), app.text()[-400:])
+    app.key(b"\x1b")
+    time.sleep(0.3)
+    app.close()
+
+    # ---------------------------------------------- the queue survives a restart
+    # A task that could not be done stays in the queue file, also when the
+    # name of the file holds a character that would break the file.
+    base = tree("queuefile", files=[("src/notes|2024.txt", "hello")], dirs=["src", "dst"])
+    os.chmod(f"{base}/dst", 0o555)
+    app = App(f"{base}/src")
+    app.key(b"y")
+    time.sleep(0.4)
+    app.key(b"h")
+    time.sleep(0.6)
+    app.key(b"l")
+    time.sleep(0.7)
+    app.key(b"p")
+    time.sleep(1.5)
+    app.key(b"Q")
+    time.sleep(0.8)
+    record("the task that failed is in the queue", app.has("notes|2024.txt"),
+           app.text()[-400:])
+    app.key(b"\x1b")
+    time.sleep(0.3)
+    app.close()
+    os.chmod(f"{base}/dst", 0o755)
+
+    # After a restart the task is still there, with the right name.
+    app = App(f"{base}/src")
+    time.sleep(0.8)
+    app.key(b"Q")
+    time.sleep(0.8)
+    record("the task is still in the queue after a restart",
+           app.has("notes|2024.txt"), app.text()[-400:])
     app.key(b"\x1b")
     time.sleep(0.3)
     app.close()
