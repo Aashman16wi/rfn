@@ -199,6 +199,7 @@ fn mode_style(mode: AppMode, accent: Color) -> (&'static str, Color) {
         AppMode::Visual => ("VISUAL", Color::Rgb(224, 175, 104)),
         AppMode::TrashBrowser => ("TRASH", Color::Rgb(247, 118, 142)),
         AppMode::OpenWith => ("OPEN WITH", Color::Rgb(224, 175, 104)),
+        AppMode::Shell => ("SHELL", Color::Rgb(213, 122, 255)),
         AppMode::QueueManager => ("QUEUE", Color::Rgb(152, 195, 121)),
         AppMode::ThemePicker => ("THEME", Color::Rgb(187, 154, 247)),
         AppMode::BookmarkPicker => ("BOOKMARKS", Color::Rgb(137, 180, 250)),

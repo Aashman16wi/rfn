@@ -137,6 +137,8 @@ pub fn render(
                 Entry { keys: keys(&key_config.queue), description: "Transfer queue" },
                 Entry { keys: keys(&key_config.trash), description: "Trash browser" },
                 Entry { keys: keys(&key_config.open_with), description: "Open with a command" },
+                Entry { keys: keys(&key_config.shell), description: "Run a command in this folder" },
+                Entry { keys: keys(&key_config.copy_path), description: "Copy the path to the clipboard" },
                 Entry { keys: keys(&key_config.bookmark_add), description: "Bookmark this directory" },
                 Entry { keys: keys(&key_config.bookmark_jump), description: "Open the bookmark list" },
                 Entry { keys: keys(&key_config.theme), description: "Change the theme" },

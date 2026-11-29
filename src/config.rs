@@ -14,6 +14,7 @@ pub enum ConfigError {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct AppConfig {
     pub ui: UiConfig,
     pub behavior: BehaviorConfig,
@@ -23,6 +24,7 @@ pub struct AppConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct UiConfig {
     pub show_icons: bool,
     pub show_hidden: bool,
@@ -46,6 +48,7 @@ impl UiConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ColorConfig {
     pub bg: String,
     pub fg: String,
@@ -69,6 +72,7 @@ pub struct ColorConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct BehaviorConfig {
     pub confirm_delete: bool,
     pub use_trash: bool,
@@ -88,6 +92,7 @@ pub enum SortBy {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct PreviewConfig {
     pub enabled: bool,
     pub max_size: u64,
@@ -107,11 +112,13 @@ pub enum ImageBackend {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct GitConfig {
     pub enabled: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct KeyConfig {
     pub quit: Vec<String>,
     pub up: Vec<String>,
@@ -153,6 +160,8 @@ pub struct KeyConfig {
     pub bookmark_jump: Vec<String>,
     pub trash: Vec<String>,
     pub open_with: Vec<String>,
+    pub shell: Vec<String>,
+    pub copy_path: Vec<String>,
     pub queue: Vec<String>,
     pub theme: Vec<String>,
 }
@@ -423,6 +432,8 @@ impl Default for KeyConfig {
             bookmark_jump: vec!["M".into()],
             trash: vec!["T".into()],
             open_with: vec!["o".into()],
+            shell: vec![";".into()],
+            copy_path: vec!["Y".into()],
             queue: vec!["Q".into()],
             theme: vec!["ctrl+t".into()],
         }
@@ -561,6 +572,8 @@ impl AppConfig {
             .set_default("keys.bookmark_jump", vec!["M"])?
             .set_default("keys.trash", vec!["T"])?
             .set_default("keys.open_with", vec!["o"])?
+            .set_default("keys.shell", vec![";"])?
+            .set_default("keys.copy_path", vec!["Y"])?
             .set_default("keys.queue", vec!["Q"])?
             .set_default("keys.theme", vec!["ctrl+t"])?;
 

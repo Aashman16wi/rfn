@@ -495,6 +495,39 @@ def main():
            str(os.listdir(base)))
     app.close()
 
+    # ---------------------------------------------------- the shell prompt
+    base = tree("shell", files=[("hello.txt", "x")])
+    app = App(base)
+    app.key(b";")
+    time.sleep(0.5)
+    record("the shell prompt opens", app.has("Shell"), app.status())
+    app.key(b"touch made-by-shell.txt")
+    app.key(b"\r")
+    time.sleep(1.5)
+    record("the command runs in the folder",
+           os.path.exists(f"{base}/made-by-shell.txt"),
+           str(sorted(os.listdir(base))))
+
+    # the command that was run can be called again
+    app.key(b";")
+    time.sleep(0.5)
+    app.key(b"\x1b[A")
+    time.sleep(0.4)
+    record("the last command is in the history",
+           app.has("touch made-by-shell.txt"), app.text()[-200:])
+    app.key(b"\x1b")
+    time.sleep(0.3)
+    app.close()
+
+    # ------------------------------------------- the path on the clipboard
+    base = tree("clipboard", files=[("path.txt", "x")])
+    app = App(base)
+    app.key(b"Y")
+    time.sleep(0.8)
+    record("the path is put on the clipboard",
+           app.has("clipboard") or app.has("Path copied"), app.status())
+    app.close()
+
     # ------------------------------------- the config keeps the user's text
     # A theme change must only touch the name of the theme. The comments,
     # the spacing and the order of the sections belong to the user.

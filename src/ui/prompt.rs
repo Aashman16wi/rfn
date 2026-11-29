@@ -22,6 +22,7 @@ pub fn render_input(
         AppMode::Rename => ("Rename", Color::Yellow),
         AppMode::NewFile => ("New file", Color::Green),
         AppMode::NewDir => ("New dir", Color::Green),
+        AppMode::Shell => ("Shell", Color::Magenta),
         _ => return,
     };
 
@@ -47,6 +48,9 @@ pub fn render_input(
     let paragraph = Paragraph::new(line)
         .style(Style::default().bg(parse_color(&colors.preview_bg)));
 
+    // The prompt stands where the status bar was. The old text is cleared
+    // first, so the two do not lie on top of each other.
+    frame.render_widget(Clear, area);
     frame.render_widget(paragraph, area);
 
     let x = area

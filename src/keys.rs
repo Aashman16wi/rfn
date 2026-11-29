@@ -44,6 +44,8 @@ pub enum Action {
     BookmarkJump,
     OpenTrash,
     OpenWith,
+    Shell,
+    CopyPath,
     QueueManager,
     ThemePicker,
 }
@@ -96,6 +98,8 @@ impl KeyMapper {
         Self::add_keys(&mut map, &config.bookmark_jump, Action::BookmarkJump);
         Self::add_keys(&mut map, &config.trash, Action::OpenTrash);
         Self::add_keys(&mut map, &config.open_with, Action::OpenWith);
+        Self::add_keys(&mut map, &config.shell, Action::Shell);
+        Self::add_keys(&mut map, &config.copy_path, Action::CopyPath);
         Self::add_keys(&mut map, &config.queue, Action::QueueManager);
         Self::add_keys(&mut map, &config.theme, Action::ThemePicker);
 
