@@ -134,6 +134,14 @@ class App:
             pass
 
 
+def picker_points_at(app, name):
+    """True when the cursor of the theme picker stands on that theme."""
+    for line in app.screen().display:
+        if name in line:
+            return "▶" in line
+    return False
+
+
 def tree(name, files=(), dirs=()):
     base = os.path.join(ROOT, name)
     shutil.rmtree(base, ignore_errors=True)
@@ -241,8 +249,13 @@ def main():
     app.key(b"\x14")
     time.sleep(0.6)
     record("the theme picker lists the themes", app.has("tokyo-night"), app.text()[-400:])
-    app.key(b"j")
-    time.sleep(0.3)
+    # Walk to the theme by name, so the order of the list may change.
+    for _ in range(40):
+        if picker_points_at(app, "catppuccin-mocha"):
+            break
+        app.key(b"j")
+    record("the cursor stands on the wanted theme",
+           picker_points_at(app, "catppuccin-mocha"), app.text()[-400:])
     app.key(b"\r")
     time.sleep(0.8)
     record("the chosen theme is applied", app.has("catppuccin"), app.status())
