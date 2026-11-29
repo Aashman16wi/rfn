@@ -147,6 +147,12 @@ pub struct App {
     trash_items: Vec<trash::TrashItem>,
     trash_list_state: ratatui::widgets::ListState,
     open_with_buffer: String,
+    /// The command that is being typed for the shell.
+    shell_buffer: String,
+    /// The commands that were run before, newest first.
+    shell_history: Vec<String>,
+    /// The place in the history that is looked at right now.
+    shell_history_index: usize,
 
     preview_content: PreviewContent,
     preview_protocol: Option<StatefulProtocol>,
@@ -247,6 +253,9 @@ impl App {
             trash_items: Vec::new(),
             trash_list_state: ratatui::widgets::ListState::default(),
             open_with_buffer: String::new(),
+            shell_buffer: String::new(),
+            shell_history: Vec::new(),
+            shell_history_index: 0,
             preview_content: PreviewContent::none(),
             preview_protocol: None,
             preview_scroll: 0,
@@ -1262,6 +1271,13 @@ impl App {
                 &self.new_name_buffer,
                 self.config.ui.active_colors(),
             ),
+            AppMode::Shell => crate::ui::prompt::render_input(
+                frame,
+                status_area,
+                self.mode,
+                &self.shell_buffer,
+                self.config.ui.active_colors(),
+            ),
             AppMode::ConfirmDelete => {
                 let name = self
                     .selected_entry()
@@ -1379,6 +1395,7 @@ impl App {
                     AppMode::Visual => self.handle_normal(key).await?,
                     AppMode::TrashBrowser => self.handle_trash(key).await?,
                     AppMode::OpenWith => self.handle_open_with(key).await?,
+                    AppMode::Shell => self.handle_shell(key).await?,
                     AppMode::QueueManager => self.handle_queue(key).await?,
                     AppMode::ThemePicker => self.handle_theme_picker(key),
                     AppMode::BookmarkPicker => self.handle_bookmark_picker(key).await?,
@@ -1691,6 +1708,12 @@ impl App {
                     self.refresh_trash().await?;
                 }
                 Action::OpenWith => self.mode = AppMode::OpenWith,
+                Action::Shell => {
+                    self.mode = AppMode::Shell;
+                    self.shell_buffer.clear();
+                    self.shell_history_index = 0;
+                }
+                Action::CopyPath => self.copy_path_to_clipboard().await,
                 Action::QueueManager => {
                     self.mode = AppMode::QueueManager;
                     if self.queue.is_empty() {
@@ -2504,9 +2527,14 @@ impl App {
                         LeaveAlternateScreen,
                         DisableMouseCapture
                     )?;
+                    // The name of the file is handed over as an argument
+                    // and not as part of the command. A file called
+                    // `$(rm -rf ~)` is then just a name and not a command.
                     let status = tokio::process::Command::new("sh")
                         .arg("-c")
-                        .arg(format!("exec {} \"{}\"", cmd, entry.path.display()))
+                        .arg(format!("exec {} \"$1\"", cmd))
+                        .arg("rfn-open-with")
+                        .arg(entry.path.as_os_str())
                         .status()
                         .await;
                     enable_raw_mode()?;
@@ -2526,6 +2554,145 @@ impl App {
             _ => {}
         }
         Ok(())
+    }
+
+    /// The shell prompt. The command runs in the folder that is on the
+    /// screen.
+    async fn handle_shell(&mut self, key: crossterm::event::KeyEvent) -> Result<()> {
+        use crossterm::event::KeyCode;
+
+        match key.code {
+            KeyCode::Esc => {
+                self.mode = AppMode::Normal;
+                self.shell_buffer.clear();
+            }
+            KeyCode::Enter => {
+                let command = self.shell_buffer.trim().to_string();
+                self.shell_buffer.clear();
+                self.mode = AppMode::Normal;
+
+                if command.is_empty() {
+                    return Ok(());
+                }
+
+                // The command is remembered, so it can be called again.
+                self.shell_history.retain(|old| old != &command);
+                self.shell_history.insert(0, command.clone());
+                self.shell_history_index = 0;
+
+                self.run_in_shell(&command).await?;
+            }
+            KeyCode::Backspace => {
+                self.shell_buffer.pop();
+            }
+            KeyCode::Up => {
+                self.show_older_command();
+            }
+            KeyCode::Down => {
+                self.show_newer_command();
+            }
+            KeyCode::Char(character) => {
+                self.shell_buffer.push(character);
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// Show the command that was run before.
+    fn show_older_command(&mut self) {
+        if self.shell_history.is_empty() {
+            return;
+        }
+        if self.shell_history_index + 1 < self.shell_history.len() {
+            self.shell_history_index += 1;
+        }
+        self.shell_buffer = self.shell_history[self.shell_history_index].clone();
+    }
+
+    /// Show the command that was run after the one on the screen.
+    fn show_newer_command(&mut self) {
+        if self.shell_history.is_empty() || self.shell_history_index == 0 {
+            self.shell_history_index = 0;
+            self.shell_buffer.clear();
+            return;
+        }
+        self.shell_history_index -= 1;
+        if self.shell_history_index == 0 {
+            self.shell_buffer.clear();
+        } else {
+            self.shell_buffer = self.shell_history[self.shell_history_index].clone();
+        }
+    }
+
+    /// Run a command in the folder that is on the screen.
+    ///
+    /// The screen is given to the command, so the user sees what the
+    /// command prints.
+    async fn run_in_shell(&mut self, command: &str) -> Result<()> {
+        let folder = self.current_path.clone();
+
+        disable_raw_mode()?;
+        execute!(
+            std::io::stdout(),
+            LeaveAlternateScreen,
+            DisableMouseCapture
+        )?;
+
+        let status = tokio::process::Command::new("sh")
+            .arg("-c")
+            .arg(command)
+            .current_dir(&folder)
+            .status()
+            .await;
+
+        enable_raw_mode()?;
+        execute!(
+            std::io::stdout(),
+            EnterAlternateScreen,
+            EnableMouseCapture
+        )?;
+
+        match status {
+            Ok(status) if !status.success() => {
+                self.notice = Some(format!(
+                    "The command stopped with {}",
+                    status.code().unwrap_or(-1)
+                ));
+            }
+            Ok(_) => {}
+            Err(error) => {
+                self.notice = Some(format!("The command did not run: {error}"));
+            }
+        }
+
+        // The folder may have changed while the command was running.
+        self.refresh();
+        Ok(())
+    }
+
+    /// Put the path of the files that are marked on the clipboard. When
+    /// nothing is marked, the file on the screen is used.
+    async fn copy_path_to_clipboard(&mut self) {
+        let paths = self.target_paths();
+        if paths.is_empty() {
+            self.notice = Some("There is no file to copy".to_string());
+            return;
+        }
+
+        let text = paths
+            .iter()
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect::<Vec<String>>()
+            .join("\n");
+
+        let method = crate::clipboard::copy(&text).await;
+        self.notice = Some(match method {
+            crate::clipboard::Method::Program(program) => {
+                format!("Path copied with {program}")
+            }
+            other => other.describe().to_string(),
+        });
     }
 
     async fn handle_queue(&mut self, key: crossterm::event::KeyEvent) -> Result<()> {
@@ -2783,7 +2950,9 @@ impl App {
             return Ok(());
         }
 
-        let mut failures = 0;
+        // Every failure is remembered with its name and its reason, so
+        // the user knows which file could not be deleted and why.
+        let mut failures: Vec<String> = Vec::new();
         for path in &paths {
             let result = if self.config.behavior.use_trash {
                 trash::delete(path).map_err(anyhow::Error::from)
@@ -2796,15 +2965,18 @@ impl App {
                     .await
                     .map_err(anyhow::Error::from)
             };
-            if result.is_err() {
-                failures += 1;
+            if let Err(error) = result {
+                failures.push(format!("{}: {error}", path.display()));
             }
         }
 
-        if failures > 0 {
+        if failures.len() == 1 {
+            self.notice = Some(format!("Could not delete {}", failures[0]));
+        } else if failures.len() > 1 {
             self.notice = Some(format!(
-                "{failures} of {} item(s) could not be deleted",
-                paths.len()
+                "Could not delete {} items, for example {}",
+                failures.len(),
+                failures[0]
             ));
         }
 
