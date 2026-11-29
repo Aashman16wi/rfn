@@ -125,6 +125,7 @@ pub enum AppMode {
     TrashBrowser,
     OpenWith,
     Shell,
+    FileInfo,
     QueueManager,
     ThemePicker,
     BookmarkPicker,

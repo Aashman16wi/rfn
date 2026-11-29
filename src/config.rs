@@ -150,6 +150,9 @@ pub struct KeyConfig {
     pub tab_prev: Vec<String>,
     pub visual: Vec<String>,
     pub mark: Vec<String>,
+    pub select_all: Vec<String>,
+    pub invert_selection: Vec<String>,
+    pub file_info: Vec<String>,
     pub bulk_rename: Vec<String>,
     pub preview_scroll_up: Vec<String>,
     pub preview_scroll_down: Vec<String>,
@@ -422,6 +425,9 @@ impl Default for KeyConfig {
             tab_prev: vec!["backtab".into()],
             visual: vec!["v".into()],
             mark: vec!["space".into()],
+            select_all: vec!["a".into()],
+            invert_selection: vec!["A".into()],
+            file_info: vec!["i".into()],
             bulk_rename: vec!["b".into()],
             preview_scroll_up: vec!["K".into()],
             preview_scroll_down: vec!["J".into()],
@@ -562,6 +568,9 @@ impl AppConfig {
             .set_default("keys.tab_prev", vec!["backtab"])?
             .set_default("keys.visual", vec!["v"])?
             .set_default("keys.mark", vec!["space"])?
+            .set_default("keys.select_all", vec!["a"])?
+            .set_default("keys.invert_selection", vec!["A"])?
+            .set_default("keys.file_info", vec!["i"])?
             .set_default("keys.bulk_rename", vec!["b"])?
             .set_default("keys.preview_scroll_up", vec!["K"])?
             .set_default("keys.preview_scroll_down", vec!["J"])?

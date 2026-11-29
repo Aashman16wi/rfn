@@ -48,3 +48,22 @@ pub fn format_permissions(mode: u32) -> String {
     }
     out
 }
+
+/// How much room is left on the disk of a folder.
+///
+/// The answer comes from the system, so it is right for every folder.
+pub fn free_space(path: &std::path::Path) -> Option<u64> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+
+    let text = CString::new(path.as_os_str().as_bytes()).ok()?;
+    let mut buffer: libc::statvfs = unsafe { std::mem::zeroed() };
+
+    // The path is only read, so it is fine to hand it over to the system.
+    let result = unsafe { libc::statvfs(text.as_ptr(), &mut buffer) };
+    if result != 0 {
+        return None;
+    }
+
+    Some(buffer.f_bavail as u64 * buffer.f_frsize as u64)
+}

@@ -528,6 +528,36 @@ def main():
            app.has("clipboard") or app.has("Path copied"), app.status())
     app.close()
 
+    # ------------------------------------------------- mark every file
+    base = tree("selectall", files=[("one.txt", "1"), ("two.txt", "2"), ("three.txt", "3")])
+    app = App(base)
+    app.key(b"a")
+    time.sleep(0.6)
+    record("every file is marked", app.has("3 marked"), app.status())
+    app.key(b"A")
+    time.sleep(0.6)
+    record("the marks can be turned around", "marked" not in app.text(), app.status())
+    app.close()
+
+    # ------------------------------------------------- what is known
+    base = tree("fileinfo", files=[("hello.txt", "x")])
+    app = App(base)
+    app.key(b"i")
+    time.sleep(0.6)
+    record("the information window opens", app.has("Permissions"), app.text()[-400:])
+    record("the name of the file is in it", app.has("hello.txt"), app.text()[-400:])
+    app.key(b"\x1b")
+    time.sleep(0.4)
+    record("the window closes again", "Permissions" not in app.text(), app.status())
+    app.close()
+
+    # ---------------------------------------------- the room on the disk
+    base = tree("freespace", files=[("hello.txt", "x")])
+    app = App(base)
+    time.sleep(0.6)
+    record("the free room is shown", app.has("free"), app.status())
+    app.close()
+
     # ------------------------------------- the config keeps the user's text
     # A theme change must only touch the name of the theme. The comments,
     # the spacing and the order of the sections belong to the user.

@@ -97,6 +97,9 @@ pub fn render(
             vec![
                 Entry { keys: keys(&key_config.visual), description: "Visual select" },
                 Entry { keys: keys(&key_config.mark), description: "Mark / unmark file" },
+                Entry { keys: keys(&key_config.select_all), description: "Mark every file" },
+                Entry { keys: keys(&key_config.invert_selection), description: "Invert the marks" },
+                Entry { keys: keys(&key_config.file_info), description: "What is known about the file" },
                 Entry { keys: "Esc".into(), description: "Clear selection" },
             ],
         ),

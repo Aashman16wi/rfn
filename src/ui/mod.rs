@@ -2,6 +2,7 @@ pub mod bookmarks;
 pub mod file_list;
 pub mod format;
 pub mod help;
+pub mod info;
 pub mod preview;
 pub mod prompt;
 pub mod queue;

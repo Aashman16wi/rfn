@@ -34,6 +34,9 @@ pub enum Action {
     PrevTab,
     ToggleVisual,
     ToggleMark,
+    SelectAll,
+    InvertSelection,
+    FileInfo,
     BulkRename,
     PreviewScrollUp,
     PreviewScrollDown,
@@ -88,6 +91,9 @@ impl KeyMapper {
         Self::add_keys(&mut map, &config.tab_prev, Action::PrevTab);
         Self::add_keys(&mut map, &config.visual, Action::ToggleVisual);
         Self::add_keys(&mut map, &config.mark, Action::ToggleMark);
+        Self::add_keys(&mut map, &config.select_all, Action::SelectAll);
+        Self::add_keys(&mut map, &config.invert_selection, Action::InvertSelection);
+        Self::add_keys(&mut map, &config.file_info, Action::FileInfo);
         Self::add_keys(&mut map, &config.bulk_rename, Action::BulkRename);
         Self::add_keys(&mut map, &config.preview_scroll_up, Action::PreviewScrollUp);
         Self::add_keys(&mut map, &config.preview_scroll_down, Action::PreviewScrollDown);

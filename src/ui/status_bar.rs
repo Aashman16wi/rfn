@@ -27,6 +27,7 @@ pub fn render(
     search_query: &str,
     theme: &str,
     colors: &ColorConfig,
+    current_path: &std::path::Path,
 ) {
     let bg = parse_color(&colors.status_bg);
     let fg = parse_color(&colors.fg);
@@ -137,6 +138,16 @@ pub fn render(
     let arrow = if reverse_sort { "↑" } else { "↓" };
 
     let mut right: Vec<Span> = Vec::new();
+
+    // How much room is left on the disk of this folder.
+    if let Some(free) = crate::ui::format::free_space(current_path) {
+        right.push(Span::styled(
+            format!(" {} free ", format_size(free)),
+            Style::default().fg(muted),
+        ));
+        right.push(Span::raw(" "));
+    }
+
     if !theme.is_empty() {
         right.push(Span::styled(
             format!(" {theme} "),
@@ -203,6 +214,7 @@ fn mode_style(mode: AppMode, accent: Color) -> (&'static str, Color) {
         AppMode::QueueManager => ("QUEUE", Color::Rgb(152, 195, 121)),
         AppMode::ThemePicker => ("THEME", Color::Rgb(187, 154, 247)),
         AppMode::BookmarkPicker => ("BOOKMARKS", Color::Rgb(137, 180, 250)),
+        AppMode::FileInfo => ("INFO", Color::Rgb(137, 180, 250)),
     }
 }
 

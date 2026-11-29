@@ -164,6 +164,8 @@ pub struct App {
     preview_mtime: Option<std::time::SystemTime>,
     /// The file that is shown in the preview.
     preview_path: Option<PathBuf>,
+    /// The file the information window is about.
+    info_entry: Option<FileEntry>,
 
     git_statuses: Vec<(PathBuf, crate::types::GitStatus)>,
     git_root: Option<PathBuf>,
@@ -263,6 +265,7 @@ impl App {
             preview_generation: 0,
             preview_mtime: None,
             preview_path: None,
+            info_entry: None,
             git_statuses: Vec::new(),
             git_root: None,
             mode: AppMode::Normal,
@@ -1246,6 +1249,7 @@ impl App {
             &self.search_query,
             &self.config.ui.theme,
             colors,
+            &self.current_path,
         );
 
         // Typing prompt replaces the status bar; confirmations float on top.
@@ -1278,6 +1282,11 @@ impl App {
                 &self.shell_buffer,
                 self.config.ui.active_colors(),
             ),
+            AppMode::FileInfo => {
+                if let Some(entry) = self.info_entry.as_ref() {
+                    crate::ui::info::render(frame, area, entry, self.config.ui.active_colors());
+                }
+            }
             AppMode::ConfirmDelete => {
                 let name = self
                     .selected_entry()
@@ -1396,6 +1405,11 @@ impl App {
                     AppMode::TrashBrowser => self.handle_trash(key).await?,
                     AppMode::OpenWith => self.handle_open_with(key).await?,
                     AppMode::Shell => self.handle_shell(key).await?,
+                    AppMode::FileInfo => {
+                        // Any key closes the window.
+                        self.mode = AppMode::Normal;
+                        self.info_entry = None;
+                    }
                     AppMode::QueueManager => self.handle_queue(key).await?,
                     AppMode::ThemePicker => self.handle_theme_picker(key),
                     AppMode::BookmarkPicker => self.handle_bookmark_picker(key).await?,
@@ -1714,6 +1728,14 @@ impl App {
                     self.shell_history_index = 0;
                 }
                 Action::CopyPath => self.copy_path_to_clipboard().await,
+                Action::SelectAll => self.select_all(),
+                Action::InvertSelection => self.invert_selection(),
+                Action::FileInfo => {
+                    self.info_entry = self.selected_entry().cloned();
+                    if self.info_entry.is_some() {
+                        self.mode = AppMode::FileInfo;
+                    }
+                }
                 Action::QueueManager => {
                     self.mode = AppMode::QueueManager;
                     if self.queue.is_empty() {
@@ -2669,6 +2691,26 @@ impl App {
         // The folder may have changed while the command was running.
         self.refresh();
         Ok(())
+    }
+
+    /// Mark every file of the folder.
+    fn select_all(&mut self) {
+        for entry in &self.entries {
+            self.marked.insert(entry.path.clone());
+        }
+        if self.marked.is_empty() {
+            self.notice = Some("There is no file in this folder".to_string());
+        }
+    }
+
+    /// Mark the files that are not marked and unmark the ones that are.
+    fn invert_selection(&mut self) {
+        let paths: Vec<PathBuf> = self.entries.iter().map(|entry| entry.path.clone()).collect();
+        for path in paths {
+            if !self.marked.remove(&path) {
+                self.marked.insert(path);
+            }
+        }
     }
 
     /// Put the path of the files that are marked on the clipboard. When
