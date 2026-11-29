@@ -187,15 +187,23 @@ impl ColorConfig {
     /// The name of the theme that uses the colors of the user.
     pub const CUSTOM: &'static str = "custom";
 
-    pub const THEMES: [&'static str; 8] = [
+    pub const THEMES: [&'static str; 16] = [
         "tokyo-night",
+        "tokyo-night-storm",
         "catppuccin-mocha",
         "catppuccin-latte",
+        "catppuccin-frappe",
+        "catppuccin-macchiato",
         "gruvbox-dark",
         "gruvbox-light",
         "nord",
         "dracula",
         "rose-pine",
+        "ayu-dark",
+        "ayu-light",
+        "everforest-dark",
+        "kanagawa",
+        "solarized-dark",
     ];
 
     /// Every theme the picker shows: the colors of the user first, then the
@@ -217,6 +225,12 @@ impl ColorConfig {
                 "#9ece6a", "#9ece6a", "#e0af68", "#f7768e", "#ff9e64", "#565f89",
                 "#1a1b26",
             ],
+            "tokyo-night-storm" => [
+                "#24283b", "#c0caf5", "#565f89", "#7aa2f7", "#292e42", "#1f2335",
+                "#1f2335", "#3b4261", "#c0caf5", "#7aa2f7", "#c0caf5", "#bb9af7",
+                "#9ece6a", "#9ece6a", "#e0af68", "#f7768e", "#ff9e64", "#565f89",
+                "#24283b",
+            ],
             "catppuccin-mocha" => [
                 "#1e1e2e", "#cdd6f4", "#6c7086", "#89b4fa", "#313244", "#181825",
                 "#181825", "#45475a", "#cdd6f4", "#89b4fa", "#cdd6f4", "#cba6f7",
@@ -228,6 +242,18 @@ impl ColorConfig {
                 "#e6e9ef", "#bcc0cc", "#4c4f69", "#1e66f5", "#4c4f69", "#8839ef",
                 "#40a02b", "#40a02b", "#df8e1d", "#d20f39", "#fe640b", "#9ca0b0",
                 "#eff1f5",
+            ],
+            "catppuccin-frappe" => [
+                "#303446", "#c6d0f5", "#a5adce", "#8caaee", "#414559", "#292c3c",
+                "#292c3c", "#51576d", "#c6d0f5", "#8caaee", "#c6d0f5", "#ca9ee6",
+                "#a6d189", "#a6d189", "#e5c890", "#e78284", "#ef9f76", "#a5adce",
+                "#303446",
+            ],
+            "catppuccin-macchiato" => [
+                "#24273a", "#cad3f5", "#a5adcb", "#8aadf4", "#363a4f", "#1e2030",
+                "#1e2030", "#494d64", "#cad3f5", "#8aadf4", "#cad3f5", "#c6a0f6",
+                "#a6da95", "#a6da95", "#eed49f", "#ed8796", "#f5a97f", "#a5adcb",
+                "#24273a",
             ],
             "gruvbox-dark" => [
                 "#282828", "#ebdbb2", "#928374", "#83a598", "#3c3836", "#1d2021",
@@ -258,6 +284,36 @@ impl ColorConfig {
                 "#1f1d2e", "#403d52", "#e0def4", "#31748f", "#e0def4", "#c4a7e7",
                 "#f6c177", "#9ccfd8", "#f6c177", "#eb6f92", "#f6c177", "#6e6a86",
                 "#191724",
+            ],
+            "ayu-dark" => [
+                "#0f1419", "#e6e1cf", "#5c6773", "#ff8f40", "#1b2028", "#0b0e14",
+                "#0b0e14", "#273747", "#e6e1cf", "#ffb454", "#e6e1cf", "#95e6cb",
+                "#aad94c", "#aad94c", "#ffb454", "#f07178", "#ff8f40", "#5c6773",
+                "#0f1419",
+            ],
+            "ayu-light" => [
+                "#fafafa", "#5c6773", "#abb0b6", "#ff6a00", "#e6e6e6", "#f3f4f5",
+                "#f3f4f5", "#e8e8e8", "#5c6773", "#f2ae49", "#5c6773", "#00a8c8",
+                "#86b300", "#86b300", "#f2ae49", "#f07171", "#ff6a00", "#abb0b6",
+                "#fafafa",
+            ],
+            "everforest-dark" => [
+                "#2d353b", "#d3c6aa", "#7a8478", "#a7c080", "#343f44", "#232a2e",
+                "#232a2e", "#475258", "#d3c6aa", "#a7c080", "#d3c6aa", "#d699b6",
+                "#a7c080", "#a7c080", "#dbbc7f", "#e67e80", "#d699b6", "#7a8478",
+                "#2d353b",
+            ],
+            "kanagawa" => [
+                "#1f1f28", "#dcd7ba", "#727169", "#7e9cd8", "#2a2a37", "#16161d",
+                "#16161d", "#2a2a37", "#dcd7ba", "#7e9cd8", "#dcd7ba", "#957fb8",
+                "#98bb6c", "#98bb6c", "#e6c384", "#e82424", "#ffa066", "#727169",
+                "#1f1f28",
+            ],
+            "solarized-dark" => [
+                "#002b36", "#839496", "#586e75", "#268bd2", "#073642", "#00212b",
+                "#00212b", "#073642", "#93a1a1", "#268bd2", "#839496", "#6c71c4",
+                "#859900", "#859900", "#b58900", "#dc322f", "#cb4b16", "#586e75",
+                "#002b36",
             ],
             _ => return None,
         };
