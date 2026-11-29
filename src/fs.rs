@@ -85,12 +85,12 @@ pub fn sort_entries(entries: &mut [FileEntry], sort_by: crate::config::SortBy, d
         }
 
         let cmp = match sort_by {
-            crate::config::SortBy::Name => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+            crate::config::SortBy::Name => natural_cmp(&a.name, &b.name),
             crate::config::SortBy::Size => a.size.cmp(&b.size),
             crate::config::SortBy::Modified => a.modified.cmp(&b.modified),
             crate::config::SortBy::Extension => {
                 a.extension().unwrap_or("").cmp(&b.extension().unwrap_or(""))
-                    .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+                    .then_with(|| natural_cmp(&a.name, &b.name))
             }
         };
 
@@ -100,6 +100,162 @@ pub fn sort_entries(entries: &mut [FileEntry], sort_by: crate::config::SortBy, d
             cmp
         }
     });
+}
+
+/// Compare two names the way a person would read them.
+///
+/// The digits in a name are read as a number, so "file2" comes before
+/// "file10" and not after it.
+pub fn natural_cmp(left: &str, right: &str) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+
+    let mut a = NameChars::new(left);
+    let mut b = NameChars::new(right);
+
+    loop {
+        let (Some(x), Some(y)) = (a.peek(), b.peek()) else {
+            return match (a.peek(), b.peek()) {
+                (None, None) => Ordering::Equal,
+                (None, Some(_)) => Ordering::Less,
+                _ => Ordering::Greater,
+            };
+        };
+
+        if x.is_ascii_digit() && y.is_ascii_digit() {
+            // The zeros in front of a number do not make it bigger, so
+            // "02" and "2" are the same number.
+            while a.peek() == Some('0') {
+                a.next();
+            }
+            while b.peek() == Some('0') {
+                b.next();
+            }
+
+            // A number with more digits is the bigger one.
+            let digits_a = a.count_digits();
+            let digits_b = b.count_digits();
+            if digits_a != digits_b {
+                return digits_a.cmp(&digits_b);
+            }
+
+            // The numbers are as long as each other, so the digits are
+            // compared one by one.
+            for _ in 0..digits_a {
+                let (Some(da), Some(db)) = (a.next(), b.next()) else {
+                    break;
+                };
+                if da != db {
+                    return da.cmp(&db);
+                }
+            }
+            continue;
+        }
+
+        if x != y {
+            return x.cmp(&y);
+        }
+        a.next();
+        b.next();
+    }
+}
+
+/// Walks through a name and gives the characters in small letters.
+#[derive(Clone)]
+struct NameChars<'a> {
+    chars: std::iter::Peekable<std::iter::Map<std::str::Chars<'a>, fn(char) -> char>>,
+}
+
+impl<'a> NameChars<'a> {
+    fn new(name: &'a str) -> Self {
+        NameChars {
+            chars: name
+                .chars()
+                .map(lower_char as fn(char) -> char)
+                .peekable(),
+        }
+    }
+
+    /// The next character, without taking it.
+    fn peek(&mut self) -> Option<char> {
+        self.chars.peek().copied()
+    }
+
+    /// The next character, and it is taken.
+    fn next(&mut self) -> Option<char> {
+        self.chars.next()
+    }
+
+    /// How many digits come next, without taking them.
+    fn count_digits(&self) -> usize {
+        let mut copy = self.clone();
+        let mut count = 0;
+        while copy.peek().is_some_and(|character| character.is_ascii_digit()) {
+            copy.next();
+            count += 1;
+        }
+        count
+    }
+}
+
+/// A letter in small letters. Only the first letter of a letter that turns
+/// into more than one is used, which happens very rarely.
+fn lower_char(character: char) -> char {
+    if character.is_ascii() {
+        character.to_ascii_lowercase()
+    } else {
+        character.to_lowercase().next().unwrap_or(character)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::natural_cmp;
+
+    #[test]
+    fn a_number_is_read_as_a_number() {
+        assert!(natural_cmp("file2", "file10").is_lt());
+        assert!(natural_cmp("file10", "file2").is_gt());
+        assert!(natural_cmp("file2", "file2").is_eq());
+    }
+
+    #[test]
+    fn a_number_with_leading_zeros_stays_in_the_right_place() {
+        assert!(natural_cmp("file02", "file10").is_lt());
+        assert!(natural_cmp("file02", "file2").is_eq());
+    }
+
+    #[test]
+    fn letters_are_compared_without_the_case() {
+        assert!(natural_cmp("Apple", "banana").is_lt());
+        assert!(natural_cmp("apple", "Apple").is_eq());
+    }
+
+    #[test]
+    fn a_name_with_no_number_still_works() {
+        assert!(natural_cmp("abc", "abd").is_lt());
+        assert!(natural_cmp("abc", "abcd").is_lt());
+        assert!(natural_cmp("", "a").is_lt());
+    }
+
+    #[test]
+    fn a_number_of_zero_is_the_smallest_number() {
+        assert!(natural_cmp("file0", "file1").is_lt());
+        assert!(natural_cmp("file00", "file1").is_lt());
+        assert!(natural_cmp("file0", "file0").is_eq());
+        assert!(natural_cmp("file0", "file00").is_eq());
+    }
+
+    #[test]
+    fn a_number_in_the_middle_of_a_name_is_read_as_a_number() {
+        assert!(natural_cmp("part2of10", "part10of2").is_lt());
+        assert!(natural_cmp("a1b2", "a1b10").is_lt());
+    }
+
+    #[test]
+    fn a_name_that_ends_with_a_number_is_not_the_same_as_a_longer_one() {
+        assert!(natural_cmp("file2", "file2a").is_lt());
+        assert!(natural_cmp("file2a", "file2").is_gt());
+    }
 }
 
 pub async fn get_git_status(repo_path: &Path) -> Result<Vec<(PathBuf, crate::types::GitStatus)>> {
