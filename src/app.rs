@@ -49,12 +49,22 @@ enum LoadResult {
         path: PathBuf,
         entries: Vec<FileEntry>,
         parent_entries: Vec<FileEntry>,
+        /// When the folder was changed the last time. The next reading of
+        /// the folder tells if something happened on the disk.
+        mtime: Option<std::time::SystemTime>,
     },
     Git {
         generation: u64,
         path: PathBuf,
         root: PathBuf,
         statuses: Vec<(PathBuf, crate::types::GitStatus)>,
+    },
+    Preview {
+        generation: u64,
+        path: PathBuf,
+        content: PreviewContent,
+        /// The picture, already cut down to the size of the window.
+        image: Option<image::DynamicImage>,
     },
     Error {
         generation: u64,
@@ -142,6 +152,10 @@ pub struct App {
     preview_protocol: Option<StatefulProtocol>,
     preview_scroll: usize,
     preview_zoom: f32,
+    /// Counts the previews, so the result of an old one is thrown away.
+    preview_generation: u64,
+    /// When the file that is shown was changed the last time.
+    preview_mtime: Option<std::time::SystemTime>,
 
     git_statuses: Vec<(PathBuf, crate::types::GitStatus)>,
     git_root: Option<PathBuf>,
@@ -176,6 +190,12 @@ pub struct App {
     load_rx: Option<mpsc::UnboundedReceiver<LoadResult>>,
     loading: bool,
     git_loading: bool,
+    /// When the folder on the screen was changed the last time. The next
+    /// reading of the folder tells if something happened on the disk.
+    dir_mtime: Option<std::time::SystemTime>,
+    /// The name of the file that was on the screen, so a new listing can
+    /// put the cursor back on it.
+    keep_selection: Option<String>,
 
     help_visible: bool,
     help_scroll: usize,
@@ -229,6 +249,8 @@ impl App {
             preview_protocol: None,
             preview_scroll: 0,
             preview_zoom: 1.0,
+            preview_generation: 0,
+            preview_mtime: None,
             git_statuses: Vec::new(),
             git_root: None,
             mode: AppMode::Normal,
@@ -256,6 +278,8 @@ impl App {
             load_rx: Some(load_rx),
             loading: false,
             git_loading: false,
+            dir_mtime: None,
+            keep_selection: None,
             help_visible: false,
             help_scroll: 0,
             help_max_scroll: 0,
@@ -416,7 +440,59 @@ impl App {
             self.request_git_refresh();
         }
 
+        // A file that appears or disappears on the disk shows up without
+        // the user having to press R. Only when nothing is being typed,
+        // so the listing does not move under the cursor of the user.
+        if self.mode == AppMode::Normal && !self.loading {
+            self.refresh_if_changed();
+            self.refresh_preview_if_changed();
+        }
+
         Ok(false)
+    }
+
+    /// Look at the folder on the screen. If it was changed since the last
+    /// time, the listing is read again.
+    fn refresh_if_changed(&mut self) {
+        let Ok(data) = std::fs::metadata(&self.current_path) else {
+            return;
+        };
+        let Ok(mtime) = data.modified() else {
+            return;
+        };
+        if self.dir_mtime == Some(mtime) {
+            return;
+        }
+        self.refresh();
+    }
+
+    /// Look at the file that is shown. If it was changed on the disk, the
+    /// preview is made again, so a file that is edited in another program
+    /// shows its new content.
+    fn refresh_preview_if_changed(&mut self) {
+        let Some(entry) = self.selected_entry().cloned() else {
+            return;
+        };
+        let Some(mtime) = file_mtime(&entry.path) else {
+            return;
+        };
+        if self.preview_mtime == Some(mtime) {
+            return;
+        }
+        self.request_preview();
+    }
+
+    /// Put the cursor back on the file that was on the screen.
+    ///
+    /// A new listing can have the files in another order, so the cursor is
+    /// looked up by name and not by the place it had.
+    fn restore_selection(&mut self) {
+        let Some(name) = self.keep_selection.take() else {
+            return;
+        };
+        if let Some(index) = self.display.iter().position(|entry| entry.name == name) {
+            self.list_state.select(Some(index));
+        }
     }
 
     /// Ask the background loader for a fresh listing of the current directory.
@@ -428,6 +504,9 @@ impl App {
             // mode is opened and when an item is restored.
             return;
         }
+
+        // The cursor goes back to the file that is on the screen now.
+        self.keep_selection = self.selected_entry().map(|entry| entry.name.clone());
 
         self.load_generation = self.load_generation.wrapping_add(1);
         let generation = self.load_generation;
@@ -471,12 +550,18 @@ impl App {
                 None => Vec::new(),
             };
 
+            // The time of the folder is read after the list, so a change
+            // that happens while the folder is read is noticed the next
+            // time.
+            let mtime = std::fs::metadata(&path).and_then(|data| data.modified()).ok();
+
             if tx
                 .send(LoadResult::Entries {
                     generation,
                     path: path.clone(),
                     entries,
                     parent_entries,
+                    mtime,
                 })
                 .is_err()
             {
@@ -530,15 +615,33 @@ impl App {
                 path,
                 entries,
                 parent_entries,
+                mtime,
             } => {
                 if generation != self.load_generation || path != self.current_path {
                     return;
                 }
                 self.entries = entries;
                 self.parent_entries = parent_entries;
+                self.dir_mtime = mtime;
                 self.loading = false;
                 self.rebuild_display();
-                self.update_preview().await;
+                self.restore_selection();
+                self.request_preview();
+            }
+            LoadResult::Preview {
+                generation,
+                path,
+                content,
+                image,
+            } => {
+                // A preview that belongs to a file that is not on the
+                // screen any more is thrown away.
+                if generation != self.preview_generation {
+                    return;
+                }
+                self.preview_content = content;
+                self.preview_protocol = image.map(|picture| self.picker.new_resize_protocol(picture));
+                let _ = path;
             }
             LoadResult::Git {
                 generation,
@@ -720,11 +823,17 @@ impl App {
         }
     }
 
-    async fn update_preview(&mut self) {
+    /// Ask for a new preview of the file that is on the screen.
+    ///
+    /// The preview is made in the background. Moving through the files
+    /// stays quick even when a picture or a video has to be read, and the
+    /// result of an old preview is thrown away instead of showing up late.
+    fn request_preview(&mut self) {
         self.preview_protocol = None;
 
         if !self.show_preview {
             self.preview_content = PreviewContent::none();
+            self.preview_mtime = None;
             return;
         }
 
@@ -732,6 +841,7 @@ impl App {
             Some(entry) => entry,
             None => {
                 self.preview_content = PreviewContent::none();
+                self.preview_mtime = None;
                 return;
             }
         };
@@ -739,36 +849,64 @@ impl App {
         // Every file starts at the top, a scroll from the file before it
         // would hide the first lines of this one.
         self.preview_scroll = 0;
+        // The time of the file on the disk. It is used to notice later that
+        // the file was changed and the preview has to be made again.
+        self.preview_mtime = file_mtime(&entry.path);
+
+        self.preview_generation = self.preview_generation.wrapping_add(1);
+        let generation = self.preview_generation;
 
         let max_size = self.config.preview.max_size;
         let show_images = self.config.preview.show_images;
         let show_icons = self.config.ui.show_icons;
+        let zoom = self.preview_zoom.clamp(0.25, 4.0);
+        let path = entry.path.clone();
 
-        self.preview_content = match generate_preview(&entry, max_size, show_images, show_icons).await {
-            Ok(content) => content,
-            Err(_) => PreviewContent::none(),
+        let Some(tx) = self.load_tx.clone() else {
+            return;
         };
 
-        if self.preview_content.preview_type == PreviewType::Image {
-            if let Some(path) = self.preview_content.image_path.clone() {
-                let decoded: anyhow::Result<image::DynamicImage> = (|| {
-                    let reader = image::ImageReader::open(&path)?.with_guessed_format()?;
-                    Ok(reader.decode()?)
-                })();
+        tokio::spawn(async move {
+            let mut content =
+                match generate_preview(&entry, max_size, show_images, show_icons).await {
+                    Ok(content) => content,
+                    Err(_) => PreviewContent::none(),
+                };
 
-                match decoded {
-                    Ok(img) => {
-                        let zoom = self.preview_zoom.clamp(0.25, 4.0);
-                        let img = zoom_image(img, zoom);
-                        self.preview_protocol = Some(self.picker.new_resize_protocol(img));
-                    }
-                    Err(e) => {
-                        self.preview_content =
-                            PreviewContent::text(format!("Cannot decode image\n\n{e}"));
+            // A picture is cut down to the size of the window. That is work
+            // for the processor, so it does not happen on the thread that
+            // draws the window.
+            let mut picture: Option<image::DynamicImage> = None;
+            if content.preview_type == PreviewType::Image {
+                if let Some(image_path) = content.image_path.clone() {
+                    let decoded = tokio::task::spawn_blocking(move || {
+                        let reader = image::ImageReader::open(&image_path)?
+                            .with_guessed_format()?;
+                        let picture = reader.decode()?;
+                        Ok::<_, anyhow::Error>(zoom_image(picture, zoom))
+                    })
+                    .await;
+
+                    match decoded {
+                        Ok(Ok(decoded_picture)) => picture = Some(decoded_picture),
+                        Ok(Err(error)) => {
+                            content =
+                                PreviewContent::text(format!("Cannot decode image\n\n{error}"));
+                        }
+                        Err(error) => {
+                            content = PreviewContent::text(format!("Cannot decode image\n\n{error}"));
+                        }
                     }
                 }
             }
-        }
+
+            let _ = tx.send(LoadResult::Preview {
+                generation,
+                path,
+                content,
+                image: picture,
+            });
+        });
     }
 
     fn snapshot(&self) -> TabState {
@@ -1288,17 +1426,17 @@ impl App {
                         if self.mode == AppMode::Visual {
                             self.mark_current();
                         }
-                        self.update_preview().await;
+                        self.request_preview();
                     }
                 }
             }
             MouseEventKind::ScrollUp => {
                 previous(&mut self.list_state, self.display.len());
-                self.update_preview().await;
+                self.request_preview();
             }
             MouseEventKind::ScrollDown => {
                 next(&mut self.list_state, self.display.len());
-                self.update_preview().await;
+                self.request_preview();
             }
             _ => {}
         }
@@ -1316,7 +1454,7 @@ impl App {
             if !self.search_query.is_empty() {
                 self.search_query.clear();
                 self.rebuild_display();
-                self.update_preview().await;
+                self.request_preview();
                 return Ok(());
             }
         }
@@ -1330,7 +1468,7 @@ impl App {
                     if self.mode == AppMode::Visual {
                         self.mark_current();
                     }
-                    self.update_preview().await;
+                    self.request_preview();
                     return Ok(());
                 }
                 KeyCode::Char('u') => {
@@ -1338,7 +1476,7 @@ impl App {
                     if self.mode == AppMode::Visual {
                         self.mark_current();
                     }
-                    self.update_preview().await;
+                    self.request_preview();
                     return Ok(());
                 }
                 _ => {}
@@ -1350,7 +1488,7 @@ impl App {
                 if self.mode == AppMode::Visual {
                     self.mark_current();
                 }
-                self.update_preview().await;
+                self.request_preview();
                 return Ok(());
             }
             KeyCode::PageUp => {
@@ -1358,7 +1496,7 @@ impl App {
                 if self.mode == AppMode::Visual {
                     self.mark_current();
                 }
-                self.update_preview().await;
+                self.request_preview();
                 return Ok(());
             }
             KeyCode::Home => {
@@ -1366,7 +1504,7 @@ impl App {
                 if self.mode == AppMode::Visual {
                     self.mark_current();
                 }
-                self.update_preview().await;
+                self.request_preview();
                 return Ok(());
             }
             KeyCode::End | KeyCode::Char('G') => {
@@ -1374,7 +1512,7 @@ impl App {
                 if self.mode == AppMode::Visual {
                     self.mark_current();
                 }
-                self.update_preview().await;
+                self.request_preview();
                 return Ok(());
             }
             KeyCode::Char(c @ '1'..='9') => {
@@ -1401,14 +1539,14 @@ impl App {
                     if self.mode == AppMode::Visual {
                         self.mark_current();
                     }
-                    self.update_preview().await;
+                    self.request_preview();
                 }
                 Action::Down => {
                     next(&mut self.list_state, self.display.len());
                     if self.mode == AppMode::Visual {
                         self.mark_current();
                     }
-                    self.update_preview().await;
+                    self.request_preview();
                 }
                 Action::Left => self.go_parent().await?,
                 Action::Right | Action::Enter => self.enter().await?,
@@ -1438,7 +1576,7 @@ impl App {
                 }
                 Action::TogglePreview => {
                     self.show_preview = !self.show_preview;
-                    self.update_preview().await;
+                    self.request_preview();
                 }
                 Action::ToggleGit => {
                     self.show_git = !self.show_git;
@@ -1511,16 +1649,16 @@ impl App {
                 }
                 Action::PreviewZoomIn => {
                     self.preview_zoom = (self.preview_zoom * 1.25).min(4.0);
-                    self.update_preview().await;
+                    self.request_preview();
                 }
                 Action::PreviewZoomOut => {
                     self.preview_zoom = (self.preview_zoom / 1.25).max(0.25);
-                    self.update_preview().await;
+                    self.request_preview();
                 }
                 Action::PreviewReset => {
                     self.preview_scroll = 0;
                     self.preview_zoom = 1.0;
-                    self.update_preview().await;
+                    self.request_preview();
                 }
                 Action::BookmarkAdd => {
                     if !self.bookmarks.contains(&self.current_path) {
@@ -1567,7 +1705,7 @@ impl App {
                 self.mode = AppMode::Normal;
                 self.search_query.clear();
                 self.rebuild_display();
-                self.update_preview().await;
+                self.request_preview();
             }
             crossterm::event::KeyCode::Enter => {
                 self.mode = AppMode::Normal;
@@ -1575,20 +1713,20 @@ impl App {
             crossterm::event::KeyCode::Backspace => {
                 self.search_query.pop();
                 self.rebuild_display();
-                self.update_preview().await;
+                self.request_preview();
             }
             crossterm::event::KeyCode::Up => {
                 previous(&mut self.list_state, self.display.len());
-                self.update_preview().await;
+                self.request_preview();
             }
             crossterm::event::KeyCode::Down => {
                 next(&mut self.list_state, self.display.len());
-                self.update_preview().await;
+                self.request_preview();
             }
             crossterm::event::KeyCode::Char(c) => {
                 self.search_query.push(c);
                 self.rebuild_display();
-                self.update_preview().await;
+                self.request_preview();
             }
             _ => {}
         }
@@ -2669,6 +2807,14 @@ fn page_size() -> usize {
         .map(|(_, height)| height.saturating_sub(5) as usize)
         .unwrap_or(15)
         .max(1)
+}
+
+/// The time a file was changed the last time.
+///
+/// A link is followed, so the time of the file behind the link is the one
+/// that is seen.
+fn file_mtime(path: &Path) -> Option<std::time::SystemTime> {
+    std::fs::metadata(path).and_then(|data| data.modified()).ok()
 }
 
 fn dir_title(path: &Path) -> String {

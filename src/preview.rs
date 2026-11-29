@@ -7,10 +7,14 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::UNIX_EPOCH;
+use tokio::io::AsyncReadExt;
 
 const MAX_TEXT_LINES: usize = 200;
 const MAX_ARCHIVE_ENTRIES: usize = 100;
 const MAX_DIR_ENTRIES: usize = 200;
+/// How much of a text file is read for the preview. The preview shows the
+/// first lines, so more than this is not needed.
+const MAX_TEXT_BYTES: usize = 64 * 1024;
 
 pub async fn generate_preview(
     entry: &FileEntry,
@@ -198,7 +202,14 @@ fn is_text(mime: &str, ext: &str) -> bool {
 }
 
 async fn read_text_preview(path: &Path) -> Result<PreviewContent> {
-    let bytes = tokio::fs::read(path).await?;
+    // Only the head of the file is read. The preview shows the first lines
+    // only, so reading a file of ten megabytes would be wasted work.
+    let mut file = tokio::fs::File::open(path).await?;
+    let mut bytes = Vec::with_capacity(MAX_TEXT_BYTES);
+    tokio::io::AsyncReadExt::take(&mut file, MAX_TEXT_BYTES as u64)
+        .read_to_end(&mut bytes)
+        .await?;
+    let complete = bytes.len() < MAX_TEXT_BYTES;
 
     if bytes.iter().take(8192).any(|b| *b == 0) {
         return Ok(PreviewContent::binary());
@@ -212,6 +223,8 @@ async fn read_text_preview(path: &Path) -> Result<PreviewContent> {
     let mut text = lines.join("\n");
     if truncated {
         text.push_str("\n\n… truncated");
+    } else if !complete {
+        text.push_str("\n\n… more of the file");
     }
     if text.is_empty() {
         text.push_str("[empty file]");
