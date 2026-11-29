@@ -45,7 +45,7 @@ pub fn render(
     let mut row = |name: &str, value: String| {
         lines.push(Line::from(vec![
             Span::styled(
-                format!(" {name:<10}"),
+                format!(" {name:<12}"),
                 Style::default().fg(parse_color(&colors.muted)),
             ),
             Span::styled(value, Style::default().fg(parse_color(&colors.fg))),
