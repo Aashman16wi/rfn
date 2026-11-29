@@ -23,24 +23,39 @@ crates.io and there are no prebuilt binaries — build it from source.
 - Three columns: parent directory, current directory, preview.
 - Vim-style navigation and a search filter.
 - Preview pane:
-  - text and source files (200 lines)
+  - text and source files (200 lines, only the first 64 KB are read)
   - images (PNG/JPEG/GIF/WebP/… through the terminal's graphics protocol)
   - SVG, PDF first page and video frames (rendered to a PNG thumbnail)
   - PDF text extraction when a thumbnail cannot be made
   - audio/video metadata via `ffprobe`
   - archive contents for zip, tar, tar.gz, tar.xz, tar.bz2 and tar.zst
+- Previews are made in the background, so a big picture or a slow file never
+  freezes the window.
+- The window follows the disk: a file that appears or disappears shows up on
+  its own, and a file that is changed in another program is previewed again.
 - Git status markers per file.
 - Tabs, each with its own directory, selection and search; restored across restarts.
 - Visual selection for copying, cutting and deleting several files at once.
 - Bulk rename through `$EDITOR`.
 - Copy, cut, paste (asks before overwriting), rename, create, delete.
+- Copying is careful: links stay links, two folders are merged instead of
+  replaced, and a folder is never put inside itself.
 - Delete moves files to the system trash by default; trash browser (`T`) for restore.
 - Persistent copy/move queue (`Q`) for background operations.
 - Preview scroll (`J`/`K`), image zoom (`=`/`-`) and reset (`0`).
 - Bookmarks (`m`/`M`): `m` marks the current directory, `M` opens the bookmark list.
+- Mark every file (`a`), turn the marks around (`A`), file info (`i`).
+- Run a command in the current directory (`;`) and put a path on the clipboard (`Y`).
+- The status bar shows the free room on the disk.
 - Directories load in the background, so a big folder never freezes the interface.
-- Hidden-file toggle and sort by name/size/time/extension.
-- Nerd Font icons; eight built-in themes: `tokyo-night` (default), `catppuccin-mocha`, `catppuccin-latte`, `gruvbox-dark`, `gruvbox-light`, `nord`, `dracula`, `rose-pine`, plus `custom` for your own colors. Use `rfn --themes` to list them, `Ctrl+t` to switch inside the app.
+- Hidden-file toggle and sort by name/size/time/extension. Names are read the
+  way a person reads them, so `file2` comes before `file10`.
+- Nerd Font icons; sixteen built-in themes: `tokyo-night` (default),
+  `tokyo-night-storm`, `catppuccin-mocha`, `catppuccin-latte`,
+  `catppuccin-frappe`, `catppuccin-macchiato`, `gruvbox-dark`, `gruvbox-light`,
+  `nord`, `dracula`, `rose-pine`, `ayu-dark`, `ayu-light`, `everforest-dark`,
+  `kanagawa`, `solarized-dark`, plus `custom` for your own colors. Use
+  `rfn --themes` to list them, `Ctrl+t` to switch inside the app.
 
 ## Requirements
 
@@ -112,7 +127,7 @@ use_trash = true
 enabled = true
 show_images = true
 image_backend = "auto" # auto, kitty, iterm, sixel, chafa
-max_preview_size = 1048576
+max_size = 1048576
 
 [keys]
 quit = ["q", "ctrl+c"]
@@ -138,6 +153,8 @@ sort = ["s"]
 | `y` / `x` / `p` | Copy / cut / paste |
 | `v` | Start visual selection |
 | `Space` | Mark / unmark a file |
+| `a` | Mark every file of the folder |
+| `A` | Turn the marks around |
 | `Esc` | Clear selection or search |
 | `b` | Bulk rename marked files in `$EDITOR` |
 | `t` / `w` | New tab / close tab |
@@ -158,6 +175,9 @@ sort = ["s"]
 | `0` | Reset preview (scroll and zoom) |
 | `T` | Trash browser |
 | `o` | Open with command |
+| `;` | Run a command in this folder |
+| `Y` | Put the path on the clipboard |
+| `i` | What is known about the file |
 | `Q` | Transfer queue (see below) |
 | `Ctrl+t` | Change theme without restarting |
 
@@ -179,6 +199,17 @@ background, and `Q` opens the queue manager:
 
 Tasks show `PEND`, `RUN`, `DONE` or `FAIL` and survive a restart, so a failed
 copy can be retried later.
+
+A copy is careful with your files: a link stays a link, two folders are merged
+instead of one replacing the other, and a folder is never put inside itself.
+A file is not put over a folder either — rfn says so instead of throwing the
+folder away.
+
+### Running a command
+
+`;` opens a prompt. The command runs in the folder that is on the screen and
+the screen is given to it, so the output is visible. The commands that were run
+before can be called again with the arrow keys.
 
 ### Trash browser
 
@@ -206,10 +237,12 @@ copy can be retried later.
 
 ### Themes
 
-Eight built-in themes ship with rfn: `tokyo-night` (default), `catppuccin-mocha`,
-`catppuccin-latte`, `gruvbox-dark`, `gruvbox-light`, `nord`, `dracula` and
-`rose-pine`. On top of that `custom` uses the colors from `[ui.colors]` in your
-config, so you can write your own palette.
+Sixteen built-in themes ship with rfn: `tokyo-night` (default),
+`tokyo-night-storm`, `catppuccin-mocha`, `catppuccin-latte`,
+`catppuccin-frappe`, `catppuccin-macchiato`, `gruvbox-dark`, `gruvbox-light`,
+`nord`, `dracula`, `rose-pine`, `ayu-dark`, `ayu-light`, `everforest-dark`,
+`kanagawa` and `solarized-dark`. On top of that `custom` uses the colors from
+`[ui.colors]` in your config, so you can write your own palette.
 
 ```bash
 rfn --themes           # list themes with color previews, marks the active one
@@ -228,7 +261,15 @@ spacing and the order of the sections are left alone.
 
 ## Limitations
 
-- Directory conflicts during paste are replaced, not merged.
+- Two folders that are pasted over each other are merged. Files that are in
+  the way are replaced (rfn asks first), but there is no way to rename the
+  files that are in the way instead.
+- A file is never put over a folder: rfn refuses, because a folder can hold a
+  whole tree.
+- The sort order and the hidden-file setting are the same in every folder.
+- There is no search inside the content of a file, only in its name.
+- The mouse can scroll and select. There is no double click and the parent
+  column cannot be clicked.
 - Renaming or creating a file never overwrites an existing one: rfn refuses
   and tells you, instead of replacing the old file.
 - The UI is designed for terminals at least 100 columns wide; narrower
