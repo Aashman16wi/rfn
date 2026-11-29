@@ -404,6 +404,86 @@ def main():
            str(os.listdir(base)))
     app.close()
 
+    # ------------------------------------ a folder cannot be pasted into itself
+    base = tree("selfpastefolder", files=[("box/inner/file.txt", "deep")],
+                dirs=["box"])
+    app = App(f"{base}/box")
+    app.key(b"y")
+    time.sleep(0.4)
+    app.key(b"l")
+    time.sleep(0.8)
+    app.key(b"p")
+    time.sleep(1.5)
+    record("a folder is not pasted into itself",
+           not os.path.exists(f"{base}/box/inner/inner"),
+           str(sorted(os.listdir(f"{base}/box"))))
+    record("the file of the folder is still there",
+           os.path.exists(f"{base}/box/inner/file.txt"))
+    app.close()
+
+    # ------------------------------------------------- two folders are merged
+    base = tree("mergefolders",
+                files=[("src/box/deep.txt", "from source"),
+                       ("dst/box/keep.txt", "from target")],
+                dirs=["src", "dst"])
+    app = App(f"{base}/src")
+    app.key(b"y")
+    time.sleep(0.4)
+    app.key(b"h")
+    time.sleep(0.8)
+    app.key(b"l")
+    time.sleep(0.8)
+    app.key(b"p")
+    time.sleep(0.6)
+    app.key(b"y")
+    time.sleep(2.0)
+    record("the file of the target folder is still there",
+           os.path.exists(f"{base}/dst/box/keep.txt"),
+           str(sorted(os.listdir(f"{base}/dst/box"))))
+    record("the file of the source folder is there now",
+           os.path.exists(f"{base}/dst/box/deep.txt"),
+           str(sorted(os.listdir(f"{base}/dst/box"))))
+    app.close()
+
+    # ------------------------------------------------- a link stays a link
+    base = tree("copylink", files=[("src/box/file.txt", "hello")], dirs=["src"])
+    os.symlink("file.txt", f"{base}/src/box/link.txt")
+    app = App(f"{base}/src")
+    app.key(b"y")
+    time.sleep(0.4)
+    app.key(b"h")
+    time.sleep(0.8)
+    app.key(b"j")
+    app.key(b"l")
+    time.sleep(0.8)
+    app.key(b"p")
+    time.sleep(2.0)
+    record("the copy of a link is a link too",
+           os.path.islink(f"{base}/src/box/link.txt"),
+           str(sorted(os.listdir(f"{base}/src/box"))))
+    app.close()
+
+    # ------------------------------- a folder is not thrown away for a file
+    base = tree("fileoverfolder",
+                files=[("src/report.txt", "the file"),
+                       ("dst/report.txt/inside.txt", "keep me")],
+                dirs=["src", "dst"])
+    app = App(f"{base}/src")
+    app.key(b"y")
+    time.sleep(0.4)
+    app.key(b"h")
+    time.sleep(0.8)
+    app.key(b"l")
+    time.sleep(0.8)
+    app.key(b"p")
+    time.sleep(0.6)
+    app.key(b"y")
+    time.sleep(1.5)
+    record("the folder is not thrown away for a file",
+           os.path.exists(f"{base}/dst/report.txt/inside.txt"),
+           str(sorted(os.listdir(f"{base}/dst"))))
+    app.close()
+
     # ------------------------------------------------- deleting a folder
     base = tree("dirdelete", files=[("gone/file.txt", "x")], dirs=["gone"])
     app = App(base)
