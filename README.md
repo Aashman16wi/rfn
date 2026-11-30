@@ -51,6 +51,9 @@ crates.io and there are no prebuilt binaries — build it from source.
   (so `nvim` works without fighting over the screen). Text files go to that
   program, pictures and the rest go to the desktop.
 - The status bar shows the free room on the disk.
+- The terminal is told which folder rfn is in (OSC 7), and `--print-path`
+  prints the path of the entry that was on the screen (or writes it to a
+  file, so a shell can use it).
 - Directories load in the background, so a big folder never freezes the interface.
 - Hidden-file toggle and sort by name/size/time/extension. Names are read the
   way a person reads them, so `file2` comes before `file10`.
@@ -103,6 +106,26 @@ install -Dm755 target/release/rfn ~/.local/bin/rfn
 
 Run `rfn /some/path` to start elsewhere. With no argument it opens your home
 directory.
+
+### The terminal and the shell
+
+While rfn is open it tells the terminal which folder you are in (the OSC 7
+code). Terminals that know this show it in the prompt, so the shell does not
+forget where you came from.
+
+`rfn --print-path` prints the path of the entry that was on the screen when
+rfn was closed — a folder or a file. It is printed after the window is gone.
+
+For a shell to use it, the path is written to a file instead:
+
+```bash
+rfn --print-path=/tmp/rfn-path
+cd "$(cat /tmp/rfn-path)"   # when a folder was on the screen
+```
+
+The file is needed because the screen belongs to rfn while it is open: a
+command like `$(rfn --print-path)` would send the window to a pipe, and
+nothing would be seen.
 
 ## Configuration
 

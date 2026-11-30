@@ -39,7 +39,7 @@ def record(name, ok, detail=""):
 class App:
     """A running rfn instance inside a pty."""
 
-    def __init__(self, path=None, env=None):
+    def __init__(self, path=None, env=None, args=None):
         self.buffer = bytearray()
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
@@ -50,10 +50,10 @@ class App:
             os.environ.pop("RFN_THEME", None)
             if env:
                 os.environ.update(env)
-            args = [RFN]
+            command = [RFN] + list(args or [])
             if path:
-                args.append(path)
-            os.execv(RFN, args)
+                command.append(path)
+            os.execv(RFN, command)
         fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLS, 0, 0))
         self.drain(1.5)
 
@@ -134,6 +134,24 @@ class App:
             os.waitpid(self.pid, 0)
         except (ProcessLookupError, ChildProcessError):
             pass
+
+    def quit_and_read(self):
+        """Let rfn quit by itself and return everything it printed."""
+        try:
+            os.write(self.fd, b"q")
+        except OSError:
+            pass
+        end = time.time() + 3.0
+        while time.time() < end:
+            self.drain(0.1)
+            try:
+                pid, _ = os.waitpid(self.pid, os.WNOHANG)
+            except ChildProcessError:
+                break
+            if pid != 0:
+                break
+        self.drain(0.3)
+        return self.buffer.decode("utf-8", "replace")
 
 
 def tree(name, files=(), dirs=()):
@@ -303,8 +321,64 @@ def main():
     else:
         print("SKIP  search inside the files (ripgrep is not installed)")
 
+    # ------------------------------------------ the terminal knows the folder
+    # The terminal is told which folder rfn is in, so a prompt can show it.
+    base = tree("osc7", files=[("note.txt", "hello"), ("sub/other.txt", "x")],
+                dirs=["sub"])
+    app = App(base)
+    raw = app.buffer.decode("utf-8", "replace")
+    record("the terminal is told which folder rfn is in",
+           "\x1b]7;file://" in raw, raw[-200:])
+    record("the folder that is told is the one on the screen",
+           base in raw, base)
+
+    # And again when the folder changes.
+    before = app.buffer.count(b"\x1b]7;")
+    app.key(b"l")
+    time.sleep(0.6)
+    after = app.buffer.count(b"\x1b]7;")
+    record("the terminal is told again when the folder changes",
+           after > before, f"{before} -> {after}")
+    record("the new folder is the one that is told",
+           f"{base}/sub" in app.buffer.decode("utf-8", "replace"),
+           f"{base}/sub")
+    app.close()
+
+    # --print-path prints the path of the file that was on the screen.
+    base = tree("printpath", files=[("note.txt", "hello")])
+    app = App(base, args=["--print-path"])
+    text = app.quit_and_read()
+    record("--print-path prints the path of the file",
+           f"{base}/note.txt" in text, text[-300:])
+
+    # The same, but the path goes to a file. A shell needs that, because
+    # the screen belongs to rfn while it is open.
+    target = f"{ROOT}/printed-path"
+    if os.path.exists(target):
+        os.remove(target)
+    app = App(base, args=[f"--print-path={target}"])
+    app.quit_and_read()
+    written = ""
+    if os.path.exists(target):
+        with open(target) as handle:
+            written = handle.read()
+    record("--print-path writes the path to a file",
+           f"{base}/note.txt" in written, written)
+
+    # An empty folder has no file on the screen, so the folder itself is
+    # the path.
+    empty = tree("printpath-empty", files=[])
+    target = f"{ROOT}/printed-path-empty"
+    app = App(empty, args=[f"--print-path={target}"])
+    app.quit_and_read()
+    written = ""
+    if os.path.exists(target):
+        with open(target) as handle:
+            written = handle.read()
+    record("--print-path falls back to the folder",
+           empty in written, written)
+
     # ----------------------------------------------------------- the tabs
-    # A tab has to keep its files, even when the folder was still loading.
     base = tree("tabs", files=[("one/first.txt", "1"), ("two/second.txt", "2")],
                 dirs=["one", "two"])
     app = App(f"{base}/one")

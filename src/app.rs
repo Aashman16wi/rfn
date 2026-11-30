@@ -234,6 +234,11 @@ pub struct App {
     /// The file that is opened in this terminal, when the program the user
     /// chose needs the terminal.
     pending_open: Option<PathBuf>,
+    /// The folder the terminal was told about last.
+    ///
+    /// The terminal is only told when the folder changes, so the code is
+    /// not sent again and again.
+    reported_path: Option<PathBuf>,
 
     should_quit: bool,
     last_tick: std::time::Instant,
@@ -327,6 +332,7 @@ impl App {
             notice: None,
             pending_bulk_rename: false,
             pending_open: None,
+            reported_path: None,
             should_quit: false,
             last_tick: std::time::Instant::now(),
         };
@@ -386,6 +392,7 @@ impl App {
         let mut tick_interval = interval(Duration::from_secs(2));
 
         terminal.draw(|f| self.render(f))?;
+        self.report_path();
 
         loop {
             tokio::select! {
@@ -415,6 +422,7 @@ impl App {
                             }
                         }
                         terminal.draw(|f| self.render(f))?;
+                        self.report_path();
                     }
                 }
             }
@@ -1004,6 +1012,29 @@ impl App {
                 image: picture,
             });
         });
+    }
+
+    /// Tell the terminal which folder the user is in.
+    ///
+    /// The terminal can show it in the prompt, so the shell knows where the
+    /// user came from. The code is only sent when the folder changes.
+    fn report_path(&mut self) {
+        if self.reported_path.as_deref() == Some(self.current_path.as_path()) {
+            return;
+        }
+        self.reported_path = Some(self.current_path.clone());
+        crate::terminal::report_path(&self.current_path);
+    }
+
+    /// The path that is printed when rfn is closed and `--print-path` was
+    /// given.
+    ///
+    /// It is the file that was on the screen. When there was no file, it is
+    /// the folder itself.
+    pub fn exit_path(&self) -> PathBuf {
+        self.selected_entry()
+            .map(|entry| entry.path.clone())
+            .unwrap_or_else(|| self.current_path.clone())
     }
 
     fn snapshot(&self) -> TabState {

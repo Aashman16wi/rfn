@@ -8,6 +8,7 @@ mod keys;
 mod preview;
 mod search;
 mod state;
+mod terminal;
 mod transfer;
 mod types;
 mod ui;
@@ -42,6 +43,18 @@ struct Args {
     /// Set the color theme (use --themes to list names)
     #[arg(long, value_name = "NAME", num_args = 0..=1, default_missing_value = "")]
     theme: Option<String>,
+
+    /// Print the path of the selected file when rfn is closed
+    ///
+    /// Without a file name the path goes to the screen. With a file name
+    /// it is written to that file, which is what a shell needs: while rfn
+    /// is open the screen belongs to rfn, so it cannot be read from a pipe.
+    ///
+    /// The file name has to follow the sign with an equal sign, so that a
+    /// folder that is given to rfn is never mistaken for the file name.
+    #[arg(long, value_name = "FILE", num_args = 0..=1,
+          default_missing_value = "", require_equals = true)]
+    print_path: Option<String>,
 
     /// Show help
     #[arg(short, long)]
@@ -107,6 +120,19 @@ async fn main() -> Result<()> {
     disable_raw_mode()?;
     execute!(terminal.backend_mut(), LeaveAlternateScreen, DisableMouseCapture)?;
     terminal.show_cursor()?;
+
+    // The path is printed when the window is gone, so it does not land in
+    // the middle of the screen.
+    if let Some(target) = args.print_path {
+        let path = app.exit_path();
+        if target.is_empty() {
+            println!("{}", path.display());
+        } else {
+            // The file is written in one go, so a shell that is waiting for
+            // it never reads half a path.
+            std::fs::write(&target, format!("{}\n", path.display()))?;
+        }
+    }
 
     result
 }
@@ -283,6 +309,8 @@ OPTIONS:
         --generate-config   Generate default config file to stdout
         --themes            List themes with color previews and mark the active one
         --theme <NAME>      Set the theme in ~/.config/rfn/config.toml
+        --print-path[=FILE] Print the path of the selected file when rfn is closed
+                            (with FILE, the path is written to that file)
 
 KEYBINDINGS:
     Navigation:
