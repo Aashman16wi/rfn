@@ -216,6 +216,9 @@ pub struct App {
     help_scroll: usize,
     help_max_scroll: usize,
     notice: Option<String>,
+    /// The file that is opened in this terminal, when the program the user
+    /// chose needs the terminal.
+    pending_open: Option<PathBuf>,
     pending_bulk_rename: bool,
 
     should_quit: bool,
@@ -304,6 +307,7 @@ impl App {
             help_scroll: 0,
             help_max_scroll: 0,
             notice: None,
+            pending_open: None,
             pending_bulk_rename: false,
             should_quit: false,
             last_tick: std::time::Instant::now(),
@@ -380,6 +384,9 @@ impl App {
                                 if self.pending_bulk_rename {
                                     self.pending_bulk_rename = false;
                                     self.bulk_rename(terminal).await?;
+                                if let Some(path) = self.pending_open.take() {
+                                    self.open_in_terminal(terminal, &path).await?;
+                                }
                                 }
                             }
                             InputEvent::Queue(event) => {
@@ -1985,12 +1992,111 @@ impl App {
                 self.search_query.clear();
                 self.clear_listing();
                 self.refresh();
-            } else if let Err(error) = opener::open(&entry.path) {
+            } else if let Err(error) = self.open_file(&entry).await {
                 self.notice = Some(format!("Could not open file: {error}"));
             }
         }
         Ok(())
     }
+    /// Open a file.
+    ///
+    /// Without a program of the user, the desktop of the system opens the
+    /// file. With one, that program opens the text files and the desktop
+    /// opens the rest: a picture is better shown by the program that knows
+    /// how to show it.
+    async fn open_file(&mut self, entry: &FileEntry) -> Result<()> {
+        let command = self.config.behavior.open_command.trim();
+
+        // The desktop opens the file when the user did not choose a program.
+        if command.is_empty() || !is_text_file(entry) {
+            opener::open(&entry.path)?;
+            return Ok(());
+        }
+
+        if self.config.behavior.open_in_terminal {
+            // The program needs this terminal, so it is run when the event
+            // loop has the terminal in its hands.
+            self.pending_open = Some(entry.path.clone());
+            return Ok(());
+        }
+
+        // The program is started in the background, so a program with a
+        // window of its own does not freeze rfn.
+        let mut words = command.split_whitespace();
+        let program = words.next().unwrap_or("true");
+        let mut child = tokio::process::Command::new(program);
+        for word in words {
+            child.arg(word);
+        }
+        child.arg(&entry.path);
+        child.spawn()?;
+        Ok(())
+    }
+
+    /// The program that opens a file in this terminal.
+    ///
+    /// When the user did not choose one, `$VISUAL` and `$EDITOR` are used.
+    fn terminal_open_command(&self) -> String {
+        let command = self.config.behavior.open_command.trim();
+        if !command.is_empty() {
+            return command.to_string();
+        }
+        std::env::var("VISUAL")
+            .or_else(|_| std::env::var("EDITOR"))
+            .unwrap_or_else(|_| "vi".to_string())
+    }
+
+    /// Run a program in this terminal and wait until it is closed.
+    ///
+    /// The terminal is given to the program and taken back afterwards, so
+    /// an editor like nvim can work in it.
+    async fn open_in_terminal(
+        &mut self,
+        terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
+        path: &Path,
+    ) -> Result<()> {
+        let command = self.terminal_open_command();
+        let mut words = command.split_whitespace();
+        let program = words.next().unwrap_or("vi");
+
+        disable_raw_mode()?;
+        execute!(
+            terminal.backend_mut(),
+            LeaveAlternateScreen,
+            DisableMouseCapture
+        )?;
+        terminal.show_cursor()?;
+
+        let mut child = tokio::process::Command::new(program);
+        for word in words {
+            child.arg(word);
+        }
+        child.arg(path);
+        let status = child.status().await;
+
+        enable_raw_mode()?;
+        execute!(
+            terminal.backend_mut(),
+            EnterAlternateScreen,
+            EnableMouseCapture
+        )?;
+        terminal.clear()?;
+
+        match status {
+            Ok(status) if !status.success() => {
+                self.notice = Some(format!(
+                    "The program stopped with {}",
+                    status.code().unwrap_or(-1)
+                ));
+            }
+            Ok(_) => {}
+            Err(error) => {
+                self.notice = Some(format!("The program did not start: {error}"));
+            }
+        }
+        Ok(())
+    }
+
 
     async fn go_parent(&mut self) -> Result<()> {
         if let Some(parent) = self.current_path.parent().map(Path::to_path_buf) {
@@ -3070,6 +3176,16 @@ fn page_size() -> usize {
 /// that is seen.
 fn file_mtime(path: &Path) -> Option<std::time::SystemTime> {
     std::fs::metadata(path).and_then(|data| data.modified()).ok()
+}
+
+/// Can a text editor show this file?
+///
+/// A picture or a sound is not text, so it goes to the program of the
+/// desktop and not to the editor of the user.
+fn is_text_file(entry: &FileEntry) -> bool {
+    let mime = entry.mime_type.as_deref().unwrap_or("");
+    let extension = entry.extension().unwrap_or("").to_lowercase();
+    crate::preview::is_text(mime, &extension)
 }
 
 fn dir_title(path: &Path) -> String {

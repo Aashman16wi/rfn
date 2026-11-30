@@ -105,7 +105,8 @@ fn is_archive(name: &str, ext: &str, mime: &str) -> bool {
         || mime.contains("x-tar")
 }
 
-fn is_text(mime: &str, ext: &str) -> bool {
+/// Is this a file that a text editor can show?
+pub fn is_text(mime: &str, ext: &str) -> bool {
     mime.starts_with("text/")
         || matches!(
             mime,

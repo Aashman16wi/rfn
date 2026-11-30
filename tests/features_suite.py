@@ -155,10 +155,24 @@ def tree(name, files=(), dirs=()):
             handle.write(content)
     return base
 
+def safe_config(root):
+    """A config that never opens a file with the program of the desktop.
+
+    The tests press the key that opens a file. Without this, the desktop of
+    the user would open it and a window of the user's editor would pop up
+    in the middle of the tests.
+    """
+    config_dir = os.path.join(root, ".config", "rfn")
+    os.makedirs(config_dir, exist_ok=True)
+    with open(os.path.join(config_dir, "config.toml"), "w") as handle:
+        handle.write('[behavior]\nopen_command = "true"\n')
+
+
 
 def main():
     shutil.rmtree(ROOT, ignore_errors=True)
     os.makedirs(ROOT, exist_ok=True)
+    safe_config(ROOT)
     os.makedirs(STATE, exist_ok=True)
 
     # ------------------------------------------------------------- tabs

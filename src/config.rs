@@ -79,6 +79,19 @@ pub struct BehaviorConfig {
     pub confirm_quit: bool,
     pub sort_by: SortBy,
     pub sort_dirs_first: bool,
+    /// The program that opens a file.
+    ///
+    /// When it is empty, the desktop of the system is asked and the file is
+    /// opened with the program the system likes. When it is not empty, that
+    /// program is run and the file is given to it.
+    pub open_command: String,
+    /// Does the program run in this terminal?
+    ///
+    /// When it does, rfn gives the terminal to the program and waits until
+    /// it is closed. That is what an editor like nvim or nano needs.
+    /// When it does not, the program is started in the background, which is
+    /// what a program with a window of its own needs.
+    pub open_in_terminal: bool,
     pub reverse_sort: bool,
 }
 
@@ -368,6 +381,8 @@ impl Default for BehaviorConfig {
             confirm_quit: false,
             sort_by: SortBy::Name,
             sort_dirs_first: true,
+            open_command: String::new(),
+            open_in_terminal: false,
             reverse_sort: false,
         }
     }

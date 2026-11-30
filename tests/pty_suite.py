@@ -45,6 +45,7 @@ class App:
         if self.pid == 0:
             os.environ["TERM"] = "xterm-256color"
             os.environ["XDG_STATE_HOME"] = STATE
+            os.environ.pop("XDG_CONFIG_HOME", None)
             os.environ["HOME"] = ROOT
             os.environ.pop("RFN_THEME", None)
             if env:
@@ -149,10 +150,24 @@ def tree(name, files=(), dirs=()):
             handle.write(content)
     return base
 
+def safe_config(root):
+    """A config that never opens a file with the program of the desktop.
+
+    The tests press the key that opens a file. Without this, the desktop of
+    the user would open it and a window of the user's editor would pop up
+    in the middle of the tests.
+    """
+    config_dir = os.path.join(root, ".config", "rfn")
+    os.makedirs(config_dir, exist_ok=True)
+    with open(os.path.join(config_dir, "config.toml"), "w") as handle:
+        handle.write('[behavior]\nopen_command = "true"\n')
+
+
 
 def main():
     shutil.rmtree(ROOT, ignore_errors=True)
     os.makedirs(ROOT, exist_ok=True)
+    safe_config(ROOT)
     os.makedirs(STATE, exist_ok=True)
 
     # ---------------------------------------------------------------- CLI
@@ -541,6 +556,72 @@ def main():
     time.sleep(1.5)
     record("open with runs the command", os.path.exists(marker))
     app.close()
+    # ----------------------------------------- the program that opens a file
+    # The user can choose the program, so a file does not have to go to the
+    # program of the desktop.
+    base = tree("opener", files=[("note.txt", "hello")])
+    marker = f"{ROOT}/opened-by"
+    script = f"{ROOT}/opener.sh"
+    with open(script, "w") as handle:
+        handle.write(f'#!/bin/sh\necho "$1" > "{marker}"\n')
+    os.chmod(script, 0o755)
+    config_file = f"{ROOT}/.config/rfn/config.toml"
+
+    with open(config_file, "w") as handle:
+        handle.write(f'[behavior]\nopen_command = "{script}"\n')
+    app = App(base)
+    app.key(b"l")
+    time.sleep(1.5)
+    opened = ""
+    if os.path.exists(marker):
+        with open(marker) as handle:
+            opened = handle.read()
+    record("the chosen program opens the file",
+           "note.txt" in opened, opened)
+    app.close()
+
+    # The same program, but it runs in this terminal.
+    with open(config_file, "w") as handle:
+        handle.write(f'[behavior]\nopen_command = "{script}"\nopen_in_terminal = true\n')
+    app = App(base)
+    app.key(b"l")
+    time.sleep(2.0)
+    record("the program can run in the terminal",
+           os.path.exists(marker), str(os.path.exists(marker)))
+    record("the window is there again", app.alive() and app.has("note.txt"),
+           app.text()[-200:])
+    app.close()
+
+    # A picture is not text, so it goes to the desktop and not to the
+    # program of the user.
+    fakebin = f"{ROOT}/fakebin"
+    os.makedirs(fakebin, exist_ok=True)
+    desktop_marker = f"{ROOT}/desktop-opened"
+    with open(f"{fakebin}/xdg-open", "w") as handle:
+        handle.write(f'#!/bin/sh\necho "$1" > "{desktop_marker}"\n')
+    os.chmod(f"{fakebin}/xdg-open", 0o755)
+    base = tree("picture", files=[("note.txt", "hello"), ("pic.png", "\x89PNG")])
+    if os.path.exists(marker):
+        os.remove(marker)
+    app = App(base, env={"PATH": f"{fakebin}:{os.environ['PATH']}"})
+    app.key(b"j")
+    app.key(b"l")
+    time.sleep(1.5)
+    with_desktop = ""
+    if os.path.exists(desktop_marker):
+        with open(desktop_marker) as handle:
+            with_desktop = handle.read()
+    with_program = ""
+    if os.path.exists(marker):
+        with open(marker) as handle:
+            with_program = handle.read()
+    record("a picture goes to the program of the desktop",
+           "pic.png" in with_desktop, with_desktop or with_program)
+    record("the program of the user is not used for a picture",
+           "pic.png" not in with_program, with_program)
+    app.close()
+    safe_config(ROOT)
+
 
     # --------------------------------------------------------- bulk rename
     base = tree("bulk", files=[("one.txt", "1"), ("two.txt", "2")])

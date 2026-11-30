@@ -44,6 +44,9 @@ crates.io and there are no prebuilt binaries — build it from source.
 - Preview scroll (`J`/`K`), image zoom (`=`/`-`) and reset (`0`).
 - Bookmarks (`m`/`M`): `m` marks the current directory, `M` opens the bookmark list.
 - Mark every file (`a`), turn the marks around (`A`), file info (`i`).
+- The program that opens a file can be chosen, and it can run in the terminal
+  (so `nvim` works without fighting over the screen). Text files go to that
+  program, pictures and the rest go to the desktop.
 - Run a command in the current directory (`;`) and put a path on the clipboard (`Y`).
 - The status bar shows the free room on the disk.
 - Directories load in the background, so a big folder never freezes the interface.
@@ -119,6 +122,14 @@ theme = "tokyo-night"  # any built-in theme, or "custom" to use [ui.colors] belo
 
 [behavior]
 confirm_delete = true
+# The program that opens a file. Empty means the desktop of the system
+# (xdg-open), which opens .txt files in a GUI editor.
+# A program of the user opens the text files. Pictures and the rest go to
+# the desktop, which knows how to show them.
+# open_command = "nvim"
+# When the program runs in this terminal, rfn gives the terminal to it and
+# waits until it is closed. Turn this on for editors like nvim or nano.
+# open_in_terminal = true
 use_trash = true
 
 [preview]
