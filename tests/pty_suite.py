@@ -57,6 +57,16 @@ def sgr_wheel(column, row, up):
     return f"\x1b[<{button};{column + 1};{row + 1}M".encode()
 
 
+def column_text(screen, index):
+    """The text of one column: 0 is the parent, 1 the files, 2 the preview."""
+    corners = pane_corners(screen)
+    if len(corners) <= index + 1:
+        return ""
+    left = corners[index]
+    right = corners[index + 1]
+    return "\n".join(line[left:right] for line in screen.display[2:ROWS - 2])
+
+
 class App:
     """A running rfn instance inside a pty."""
 
@@ -891,7 +901,81 @@ def main():
     app.close()
     safe_config(ROOT)
 
-    # --------------------------------------------------------- bulk rename
+    # ------------------------------------------------- the settings of a folder
+    # Every folder has its own sort order and its own answer about the
+    # hidden files, and it keeps them when rfn is closed.
+    base = tree("folders", dirs=["one", "two"])
+    # In "one" the big file comes first when the files are sorted by size.
+    with open(f"{base}/one/small.txt", "w") as handle:
+        handle.write("x")
+    with open(f"{base}/one/big.txt", "w") as handle:
+        handle.write("x" * 500)
+    with open(f"{base}/one/.secret.txt", "w") as handle:
+        handle.write("x")
+    with open(f"{base}/two/other.txt", "w") as handle:
+        handle.write("x")
+
+    app = App(f"{base}/one")
+    record("the folder starts with the name sort", "name" in app.status(),
+           app.status())
+    record("the hidden file is hidden", not app.has(".secret.txt"))
+
+    # Sort this folder by size.
+    app.key(b"s")
+    time.sleep(0.8)
+    record("s sorts this folder by size", "size" in app.status(), app.status())
+    files = column_text(app.screen(), 1)
+    small = files.find("small.txt")
+    big = files.find("big.txt")
+    record("the files are sorted by size and not by name",
+           small != -1 and big != -1 and small < big, repr(files[:200]))
+
+    # The hidden files of this folder.
+    app.key(b".")
+    time.sleep(0.8)
+    record("the hidden files of this folder are shown", app.has(".secret.txt"))
+    record("the status bar says the hidden files are shown",
+           "hidden" in app.status(), app.status())
+
+    # Another folder has its own settings.
+    app.key(b"h")
+    time.sleep(0.8)
+    record("the other folder keeps the name sort", "name" in app.status(),
+           app.status())
+    record("the status bar of the other folder does not say hidden",
+           "hidden" not in app.status(), app.status())
+
+    # The other folder.
+    app.key(b"j")
+    app.key(b"l")
+    time.sleep(0.9)
+    record("the other folder has the name sort too", "name" in app.status(),
+           app.status())
+    record("the other folder does not show hidden files",
+           "hidden" not in app.status(), app.status())
+
+    # And back to the first one. The cursor is on the first folder after
+    # the jump to the parent, so it only has to be opened.
+    app.key(b"h")
+    time.sleep(0.8)
+    app.key(b"l")
+    time.sleep(0.9)
+    record("the first folder is still sorted by size", "size" in app.status(),
+           app.status())
+    record("the first folder still shows its hidden files",
+           app.has(".secret.txt"))
+    app.close()
+
+    # The settings are still there after rfn is closed.
+    app = App(f"{base}/one")
+    time.sleep(0.9)
+    record("the sort of the folder is kept after a restart",
+           "size" in app.status(), app.status())
+    record("the hidden files of the folder are kept after a restart",
+           app.has(".secret.txt"), app.text()[-300:])
+    app.close()
+
+
     base = tree("bulk", files=[("one.txt", "1"), ("two.txt", "2")])
     editor = f"{ROOT}/editor.sh"
     with open(editor, "w") as handle:

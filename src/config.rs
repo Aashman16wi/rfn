@@ -104,6 +104,43 @@ pub enum SortBy {
     Extension,
 }
 
+impl SortBy {
+    /// The name of the sort, the way it is written in the session file and
+    /// shown in the status bar.
+    pub fn name(self) -> &'static str {
+        match self {
+            SortBy::Name => "name",
+            SortBy::Size => "size",
+            SortBy::Modified => "time",
+            SortBy::Extension => "ext",
+        }
+    }
+
+    /// The sort with this name.
+    ///
+    /// A name that is not known gives nothing, so a session file that was
+    /// written by a newer version is not lost because of it.
+    pub fn from_name(text: &str) -> Option<Self> {
+        match text {
+            "name" => Some(SortBy::Name),
+            "size" => Some(SortBy::Size),
+            "time" => Some(SortBy::Modified),
+            "ext" => Some(SortBy::Extension),
+            _ => None,
+        }
+    }
+
+    /// The sort that comes after this one.
+    pub fn next(self) -> Self {
+        match self {
+            SortBy::Name => SortBy::Size,
+            SortBy::Size => SortBy::Modified,
+            SortBy::Modified => SortBy::Extension,
+            SortBy::Extension => SortBy::Name,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PreviewConfig {

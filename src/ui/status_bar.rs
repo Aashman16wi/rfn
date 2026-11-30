@@ -153,12 +153,7 @@ pub fn render(
     if show_git {
         flags.push("git");
     }
-    let sort = match sort_by {
-        SortBy::Name => "name",
-        SortBy::Size => "size",
-        SortBy::Modified => "time",
-        SortBy::Extension => "ext",
-    };
+    let sort = sort_by.name();
     let arrow = if reverse_sort { "↑" } else { "↓" };
 
     // While the user is searching, the files are ordered by how well they

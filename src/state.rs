@@ -1,10 +1,26 @@
+use std::collections::HashMap;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
+
+use crate::config::SortBy;
 
 pub struct SessionState {
     pub tabs: Vec<PathBuf>,
     pub active: usize,
     pub bookmarks: Vec<PathBuf>,
+    /// The settings of the folders that the user changed.
+    pub settings: HashMap<PathBuf, FolderSettings>,
+}
+
+/// The settings of one folder.
+///
+/// Every folder has its own sort order and its own answer to the question
+/// whether the hidden files are shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FolderSettings {
+    pub sort_by: SortBy,
+    pub reverse: bool,
+    pub show_hidden: bool,
 }
 
 
@@ -125,6 +141,7 @@ pub fn load() -> Option<SessionState> {
     let text = std::fs::read_to_string(state_file()).ok()?;
     let mut tabs = Vec::new();
     let mut bookmarks = Vec::new();
+    let mut settings = HashMap::new();
     let mut active = 0;
 
     for line in text.lines() {
@@ -140,14 +157,44 @@ pub fn load() -> Option<SessionState> {
             if path.is_dir() {
                 bookmarks.push(path);
             }
+        } else if let Some((path, setting)) = read_settings(line) {
+            // A folder that is not there any more is not kept, so the file
+            // does not grow forever.
+            if path.is_dir() {
+                settings.insert(path, setting);
+            }
         }
+        // A line that is not known is ignored, so a session file that was
+        // written by a newer version still works.
     }
 
     Some(SessionState {
         tabs,
         active,
         bookmarks,
+        settings,
     })
+}
+
+/// Read the settings of one folder from a line of the session file.
+///
+/// The line looks like `setting=<folder>|<sort>|<reverse>|<hidden>`. The
+/// folder is written in the form that cannot break the line.
+fn read_settings(line: &str) -> Option<(PathBuf, FolderSettings)> {
+    let rest = line.strip_prefix("setting=")?;
+    let mut parts = rest.split('|');
+    let path = decode_path(parts.next()?);
+    let sort_by = SortBy::from_name(parts.next()?)?;
+    let reverse = parts.next()? == "1";
+    let show_hidden = parts.next()? == "1";
+    Some((
+        path,
+        FolderSettings {
+            sort_by,
+            reverse,
+            show_hidden,
+        },
+    ))
 }
 
 
@@ -158,7 +205,12 @@ pub fn _trash_dir() -> PathBuf {
         .join("Trash")
 }
 
-pub fn save(tabs: &[&Path], active: usize, bookmarks: &[PathBuf]) {
+pub fn save(
+    tabs: &[&Path],
+    active: usize,
+    bookmarks: &[PathBuf],
+    settings: &HashMap<PathBuf, FolderSettings>,
+) {
     let mut text = format!("active={active}\n");
     for tab in tabs {
         if let Some(tab) = tab.to_str() {
@@ -177,6 +229,17 @@ pub fn save(tabs: &[&Path], active: usize, bookmarks: &[PathBuf]) {
                 text.push('\n');
             }
         }
+    }
+    for (path, setting) in settings {
+        text.push_str("setting=");
+        text.push_str(&encode_path(path));
+        text.push('|');
+        text.push_str(setting.sort_by.name());
+        text.push('|');
+        text.push_str(if setting.reverse { "1" } else { "0" });
+        text.push('|');
+        text.push_str(if setting.show_hidden { "1" } else { "0" });
+        text.push('\n');
     }
 
     let dir = state_dir();
@@ -241,6 +304,58 @@ mod tests {
         let path = PathBuf::from("/home/user/Documents/notes.txt");
         assert_eq!(encode_path(&path), "/home/user/Documents/notes.txt");
         assert_eq!(decode_path(&encode_path(&path)), path);
+    }
+
+    #[test]
+    fn a_path_with_an_equal_sign_survives_the_settings_line() {
+        let path = PathBuf::from("/tmp/a=b");
+        let encoded = encode_path(&path);
+        assert!(!encoded.contains('='));
+        assert_eq!(decode_path(&encoded), path);
+    }
+
+    #[test]
+    fn the_settings_of_a_folder_are_read_back() {
+        let path = PathBuf::from("/home/user/photos");
+        let setting = FolderSettings {
+            sort_by: SortBy::Size,
+            reverse: true,
+            show_hidden: true,
+        };
+        let line = format!(
+            "setting={}|{}|{}|{}",
+            encode_path(&path),
+            setting.sort_by.name(),
+            if setting.reverse { "1" } else { "0" },
+            if setting.show_hidden { "1" } else { "0" },
+        );
+        let (read_path, read_setting) = read_settings(&line).expect("the line is read");
+        assert_eq!(read_path, path);
+        assert_eq!(read_setting, setting);
+    }
+
+    #[test]
+    fn a_folder_with_a_pipe_in_its_name_is_read_back() {
+        let path = PathBuf::from("/tmp/weird|folder");
+        let line = format!(
+            "setting={}|name|0|0",
+            encode_path(&path),
+        );
+        let (read_path, _) = read_settings(&line).expect("the line is read");
+        assert_eq!(read_path, path);
+    }
+
+    #[test]
+    fn a_line_that_is_not_about_the_settings_is_ignored() {
+        assert!(read_settings("tab=/home/user").is_none());
+        assert!(read_settings("active=0").is_none());
+        assert!(read_settings("something=else").is_none());
+    }
+
+    #[test]
+    fn a_sort_that_is_not_known_is_ignored() {
+        let line = "setting=/home/user|colour|0|0";
+        assert!(read_settings(line).is_none());
     }
 }
 

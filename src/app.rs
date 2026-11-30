@@ -24,7 +24,7 @@ use ratatui_image::{
     picker::{Picker, ProtocolType},
     protocol::StatefulProtocol,
 };
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -227,6 +227,12 @@ pub struct App {
     show_git: bool,
     sort_by: SortBy,
     reverse_sort: bool,
+    /// The settings of every folder the user changed.
+    ///
+    /// The settings above belong to the folder that is open. The settings of
+    /// the other folders are kept here, so every folder has its own sort
+    /// order and its own answer about the hidden files.
+    folder_settings: HashMap<PathBuf, crate::state::FolderSettings>,
 
     // Background directory loading
     load_generation: u64,
@@ -338,6 +344,7 @@ impl App {
             show_git,
             sort_by,
             reverse_sort,
+            folder_settings: HashMap::new(),
             load_generation: 0,
             load_tx: Some(load_tx),
             load_rx: Some(load_rx),
@@ -362,6 +369,13 @@ impl App {
             app.next_queue_id += 1;
         }
 
+        // The settings of the folders are known before the first folder is
+        // read, so every folder looks the way the user left it.
+        let mut saved = crate::state::load();
+        if let Some(saved) = saved.as_mut() {
+            app.folder_settings = std::mem::take(&mut saved.settings);
+        }
+
         // The first listing is asked for in the background. The window is
         // drawn right away and the files arrive a moment later, so a big
         // folder does not leave the user staring at a black screen.
@@ -369,7 +383,7 @@ impl App {
         app.tabs.push(app.snapshot());
 
         if restore_tabs {
-            if let Some(saved) = crate::state::load() {
+            if let Some(saved) = saved {
                 let mut restored = Vec::new();
                 for path in &saved.tabs {
                     if path.is_dir() {
@@ -464,7 +478,12 @@ impl App {
             })
             .collect();
         let paths: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
-        crate::state::save(&paths, self.active_tab, &self.bookmarks);
+        crate::state::save(
+            &paths,
+            self.active_tab,
+            &self.bookmarks,
+            &self.folder_settings,
+        );
         save_queue(&self.queue);
 
         Ok(())
@@ -601,6 +620,48 @@ impl App {
         }
     }
 
+    /// The settings of a folder: the ones that were kept for it, or the
+    /// ones from the config file when the folder has none.
+    fn settings_for(&self, path: &Path) -> crate::state::FolderSettings {
+        self.folder_settings
+            .get(path)
+            .copied()
+            .unwrap_or_else(|| self.default_settings())
+    }
+
+    /// The settings a folder has when the user never touched it.
+    fn default_settings(&self) -> crate::state::FolderSettings {
+        crate::state::FolderSettings {
+            sort_by: self.config.behavior.sort_by,
+            reverse: self.config.behavior.reverse_sort,
+            show_hidden: self.config.ui.show_hidden,
+        }
+    }
+
+    /// Put the settings of the folder that is open on the screen.
+    ///
+    /// This is called when a folder is read, so every folder shows itself
+    /// the way the user left it.
+    fn apply_settings(&mut self) {
+        let settings = self.settings_for(&self.current_path);
+        self.sort_by = settings.sort_by;
+        self.reverse_sort = settings.reverse;
+        self.show_hidden = settings.show_hidden;
+    }
+
+    /// Keep the settings of the folder that is open, so they are the same
+    /// when the user comes back to it.
+    fn keep_settings(&mut self) {
+        self.folder_settings.insert(
+            self.current_path.clone(),
+            crate::state::FolderSettings {
+                sort_by: self.sort_by,
+                reverse: self.reverse_sort,
+                show_hidden: self.show_hidden,
+            },
+        );
+    }
+
     /// Ask the background loader for a fresh listing of the current directory.
     /// The UI stays responsive: the result is applied when it arrives, and
     /// results from an older generation are dropped.
@@ -610,6 +671,10 @@ impl App {
             // mode is opened and when an item is restored.
             return;
         }
+
+        // The folder that is open has its own settings, so they are put on
+        // the screen before the folder is read.
+        self.apply_settings();
 
         // The cursor goes back to the file that is on the screen now. When
         // a file was already chosen, that one is kept: the user wants to
@@ -627,6 +692,13 @@ impl App {
         let reverse_sort = self.reverse_sort;
         let dirs_first = self.config.behavior.sort_dirs_first;
         let git_enabled = self.show_git;
+
+        // The column on the left shows the folder above, so it uses the
+        // settings of that folder and not the ones of this one.
+        let parent_settings = path
+            .parent()
+            .map(|parent| self.settings_for(parent))
+            .unwrap_or_else(|| self.default_settings());
 
         // One channel for every background result. Results are told apart by
         // their generation, so a slow scan of an old directory can never
@@ -653,8 +725,15 @@ impl App {
 
             let parent_entries = match path.parent() {
                 Some(parent) => {
-                    let mut entries = read_dir(parent, show_hidden).await.unwrap_or_default();
-                    sort_entries(&mut entries, sort_by, dirs_first, reverse_sort);
+                    let mut entries = read_dir(parent, parent_settings.show_hidden)
+                        .await
+                        .unwrap_or_default();
+                    sort_entries(
+                        &mut entries,
+                        parent_settings.sort_by,
+                        dirs_first,
+                        parent_settings.reverse,
+                    );
                     entries
                 }
                 None => Vec::new(),
@@ -1855,6 +1934,7 @@ impl App {
                 }
                 Action::ToggleHidden => {
                     self.show_hidden = !self.show_hidden;
+                    self.keep_settings();
                     self.refresh();
                 }
                 Action::TogglePreview => {
@@ -1882,16 +1962,13 @@ impl App {
                 Action::GotoParent => self.go_parent().await?,
                 Action::GotoHome => self.go_home().await?,
                 Action::SortCycle => {
-                    self.sort_by = match self.sort_by {
-                        SortBy::Name => SortBy::Size,
-                        SortBy::Size => SortBy::Modified,
-                        SortBy::Modified => SortBy::Extension,
-                        SortBy::Extension => SortBy::Name,
-                    };
+                    self.sort_by = self.sort_by.next();
+                    self.keep_settings();
                     self.refresh();
                 }
                 Action::ReverseSort => {
                     self.reverse_sort = !self.reverse_sort;
+                    self.keep_settings();
                     self.refresh();
                 }
                 Action::NewTab => self.new_tab().await,

@@ -117,6 +117,14 @@ pub async fn search(root: &Path, query: &str, show_hidden: bool) -> Results {
     }
 
     let mut matches = parse(&output.stdout);
+    // Ripgrep walks the folders in the order the disk gives them, so the
+    // places that were found would move around every time. They are put in
+    // order here, by the file and then by the line.
+    matches.sort_by(|left, right| {
+        left.path
+            .cmp(&right.path)
+            .then_with(|| left.line.cmp(&right.line))
+    });
     if matches.len() > MAX_MATCHES {
         matches.truncate(MAX_MATCHES);
         results.more = true;
@@ -217,6 +225,21 @@ mod tests {
         assert!(parse(b"./a.txt\0x:hello\n").is_empty());
         // Nothing at all.
         assert!(parse(b"").is_empty());
+    }
+
+    #[test]
+    fn the_places_are_put_in_order() {
+        let output = b"./b.txt\02:two\n./a.txt\01:one\n./a.txt\03:three\n";
+        let mut matches = parse(output);
+        matches.sort_by(|left, right| {
+            left.path
+                .cmp(&right.path)
+                .then_with(|| left.line.cmp(&right.line))
+        });
+        assert_eq!(matches[0].path, PathBuf::from("a.txt"));
+        assert_eq!(matches[0].line, 1);
+        assert_eq!(matches[1].line, 3);
+        assert_eq!(matches[2].path, PathBuf::from("b.txt"));
     }
 
     #[test]

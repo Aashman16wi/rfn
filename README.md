@@ -60,6 +60,8 @@ crates.io and there are no prebuilt binaries — build it from source.
 - Directories load in the background, so a big folder never freezes the interface.
 - Hidden-file toggle and sort by name/size/time/extension. Names are read the
   way a person reads them, so `file2` comes before `file10`.
+- Every folder keeps its own sort order and its own hidden-file setting, and
+  it keeps them when rfn is closed and opened again.
 - Nerd Font icons; sixteen built-in themes: `tokyo-night` (default),
   `tokyo-night-storm`, `catppuccin-mocha`, `catppuccin-latte`,
   `catppuccin-frappe`, `catppuccin-macchiato`, `gruvbox-dark`, `gruvbox-light`,
@@ -145,6 +147,8 @@ Colors accept `#rrggbb` strings. Keys are arrays, for example:
 ```toml
 [ui]
 show_icons = true
+# The default for every folder that the user has not changed yet.
+# Each folder keeps its own setting once it is changed with `.`.
 show_hidden = false
 show_parent = true
 theme = "tokyo-night"  # any built-in theme, or "custom" to use [ui.colors] below
@@ -332,7 +336,6 @@ spacing and the order of the sections are left alone.
   files that are in the way instead.
 - A file is never put over a folder: rfn refuses, because a folder can hold a
   whole tree.
-- The sort order and the hidden-file setting are the same in every folder.
 - The search inside the files needs ripgrep. Without it rfn says so; there is
   no built-in replacement. The search does not look inside binary files, and
   it follows `.gitignore` like ripgrep does.
