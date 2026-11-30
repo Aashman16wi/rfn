@@ -43,11 +43,15 @@ pub fn render(
         return inner;
     }
 
-    let items: Vec<ListItem> = entries
+    // Only the rows that are on the screen are made. A folder with 50 000
+    // files costs the same as a folder with 40.
+    let (first, last) = visible_rows(state, entries.len(), inner.height as usize);
+
+    let items: Vec<ListItem> = entries[first..last]
         .iter()
         .enumerate()
         .map(|(index, entry)| {
-            let selected = state.selected() == Some(index);
+            let selected = state.selected() == Some(first + index);
             let is_marked = marked.contains(&entry.path);
             row(
                 entry,
@@ -61,12 +65,48 @@ pub fn render(
         })
         .collect();
 
+    // The window of the list is the whole list for the widget, so the
+    // cursor has to be moved to the place it has inside the window.
+    let mut window_state = ListState::default();
+    *window_state.offset_mut() = 0;
+    if let Some(selected) = state.selected() {
+        if selected >= first && selected < last {
+            window_state.select(Some(selected - first));
+        }
+    }
+
     let list = List::new(items)
         .block(block)
         .highlight_style(Style::default().bg(parse_color(&colors.selected_bg)));
 
-    frame.render_stateful_widget(list, area, state);
+    frame.render_stateful_widget(list, area, &mut window_state);
     inner
+}
+
+/// The rows of the list that are on the screen.
+///
+/// The cursor has to stay inside the window and the window may not scroll
+/// past the end of the list. The place where the list is scrolled to is
+/// written back into the state, so the mouse knows which row it clicks on.
+fn visible_rows(state: &mut ListState, len: usize, rows: usize) -> (usize, usize) {
+    if len == 0 || rows == 0 {
+        *state.offset_mut() = 0;
+        return (0, 0);
+    }
+
+    let mut offset = state.offset().min(len - 1);
+    if let Some(selected) = state.selected() {
+        let selected = selected.min(len - 1);
+        if selected < offset {
+            offset = selected;
+        } else if selected >= offset + rows {
+            offset = selected + 1 - rows;
+        }
+    }
+    offset = offset.min(len.saturating_sub(rows));
+
+    *state.offset_mut() = offset;
+    (offset, (offset + rows).min(len))
 }
 
 pub fn render_parent(
@@ -81,7 +121,16 @@ pub fn render_parent(
     let block = pane_block(title, colors);
     let inner = block.inner(area);
 
-    let items: Vec<ListItem> = entries
+    // The folder that is open is the one that is highlighted. Only the rows
+    // around it are made, so a parent folder with many files stays quick.
+    let current_index = entries
+        .iter()
+        .position(|entry| entry.is_dir() && entry.name == current_name);
+    let mut parent_state = ListState::default();
+    parent_state.select(current_index);
+    let (first, last) = visible_rows(&mut parent_state, entries.len(), inner.height as usize);
+
+    let items: Vec<ListItem> = entries[first..last]
         .iter()
         .map(|entry| {
             let is_current = entry.is_dir() && entry.name == current_name;
@@ -121,19 +170,19 @@ pub fn render_parent(
         })
         .collect();
 
-    let mut parent_state = ListState::default();
-    if let Some(index) = entries
-        .iter()
-        .position(|entry| entry.is_dir() && entry.name == current_name)
-    {
-        parent_state.select(Some(index));
+    let mut window_state = ListState::default();
+    *window_state.offset_mut() = 0;
+    if let Some(selected) = current_index {
+        if selected >= first && selected < last {
+            window_state.select(Some(selected - first));
+        }
     }
 
     let list = List::new(items)
         .block(block)
         .highlight_style(Style::default().bg(parse_color(&colors.selected_bg)));
 
-    frame.render_stateful_widget(list, area, &mut parent_state);
+    frame.render_stateful_widget(list, area, &mut window_state);
 
     let _ = inner;
 }
