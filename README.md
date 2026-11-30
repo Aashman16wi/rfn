@@ -193,7 +193,8 @@ args = []                      # optional
 events = ["startup", "folder-change"]   # empty or missing means every event
 ```
 
-The program must be executable. `command` and `args` may start with `~`.
+The program must be executable and start with a shebang (for example
+`#!/usr/bin/env python3`). `command` and `args` may start with `~`.
 
 Every event and action has `"api": 1`. An unknown `api` means rfn speaks a
 newer language than the plugin knows.
