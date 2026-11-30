@@ -62,6 +62,8 @@ crates.io and there are no prebuilt binaries — build it from source.
   way a person reads them, so `file2` comes before `file10`.
 - Every folder keeps its own sort order and its own hidden-file setting, and
   it keeps them when rfn is closed and opened again.
+- Plugins: small programs in any language that hear about events and can
+  notify, change folder, move the cursor, run a command or take a key.
 - Nerd Font icons; sixteen built-in themes: `tokyo-night` (default),
   `tokyo-night-storm`, `catppuccin-mocha`, `catppuccin-latte`,
   `catppuccin-frappe`, `catppuccin-macchiato`, `gruvbox-dark`, `gruvbox-light`,
@@ -176,6 +178,69 @@ quit = ["q", "ctrl+c"]
 toggle_preview = ["P"]
 sort = ["s"]
 ```
+
+## Plugins
+
+A plugin is an ordinary program. rfn writes one JSON object per line to its
+standard input and reads one JSON object per line from its standard output.
+It can be written in any language; it does not need a library.
+
+```toml
+[[plugins]]
+name = "git-status"
+command = "~/.config/rfn/plugins/git-status.py"
+args = []                      # optional
+events = ["startup", "folder-change"]   # empty or missing means every event
+```
+
+The program must be executable. `command` and `args` may start with `~`.
+
+Every event and action has `"api": 1`. An unknown `api` means rfn speaks a
+newer language than the plugin knows.
+
+**Events from rfn**
+
+| Event | When | Fields |
+|-------|------|--------|
+| `startup` | once, when rfn starts | `cwd` |
+| `folder-change` | the open folder changes | `cwd`, `previous` |
+| `select` | the cursor moves to another file | `cwd`, `name`, `path` |
+| `open` | a file is opened | `cwd`, `name`, `path` |
+| `key` | a key the plugin bound is pressed | `cwd`, `key`, `name`/`path` when there is a file, `marked` when files are marked |
+| `quit` | rfn is closing | none |
+
+**Actions from the plugin**
+
+| Action | Fields | Meaning |
+|--------|--------|---------|
+| `notify` | `text` | show a notice above the status bar |
+| `cd` | `path` | go to a folder; a relative path starts at the open folder |
+| `refresh` | | read the open folder again |
+| `select` | `name` | put the cursor on that file |
+| `run` | `command`, `args` | run a program in this terminal and wait for it; use `sh -c` for a shell line |
+| `bind` | `key` | send this one-character key to the plugin in the normal mode |
+
+A small plugin that says hello and takes the `g` key:
+
+```python
+#!/usr/bin/env python3
+import json, sys
+
+print(json.dumps({"action": "bind", "key": "g"}), flush=True)
+
+for line in sys.stdin:
+    event = json.loads(line)
+    if event["event"] == "startup":
+        print(json.dumps({"action": "notify", "text": "hello from a plugin"}), flush=True)
+    elif event["event"] == "key":
+        print(json.dumps({"action": "notify", "text": "g was pressed"}), flush=True)
+```
+
+The plugin's standard output is only for these lines. Anything it writes to
+standard error goes to `~/.local/state/rfn/plugins.log`, so a broken plugin
+does not write over the screen. A plugin that does not close within 300 ms
+after `quit` is stopped. Plugins run with the rights of the user and are not
+sandboxed; only add programs you trust.
 
 ## Keys
 

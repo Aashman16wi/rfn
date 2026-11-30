@@ -83,6 +83,7 @@ enum InputEvent {
     Term(Event),
     Queue(QueueEvent),
     Load(LoadResult),
+    Plugin(crate::plugin::Message),
 }
 
 /// Build an image picker without poking at stdio. `Picker::from_query_stdio`
@@ -261,6 +262,17 @@ pub struct App {
     /// not sent again and again.
     reported_path: Option<PathBuf>,
 
+    /// The programs that are told what happens and can answer.
+    plugins: crate::plugin::Plugins,
+    plugin_rx: Option<mpsc::UnboundedReceiver<crate::plugin::Message>>,
+    /// A program a plugin asked for. It is run after the event loop has the
+    /// terminal in its hands, like a file that is opened in this terminal.
+    pending_plugin_run: Option<(String, Vec<String>)>,
+    /// The folder the plugins were told about last.
+    plugin_folder: Option<PathBuf>,
+    /// The file the plugins were told was on the screen last.
+    plugin_selection: Option<String>,
+
     should_quit: bool,
     last_tick: std::time::Instant,
 }
@@ -285,6 +297,7 @@ impl App {
 
         let key_mapper = KeyMapper::new(&config.keys);
         let (load_tx, load_rx) = mpsc::unbounded_channel();
+        let (plugins, plugin_rx) = crate::plugin::Plugins::start(&config.plugins);
 
         let mut app = Self {
             config,
@@ -359,6 +372,11 @@ impl App {
             pending_bulk_rename: false,
             pending_open: None,
             reported_path: None,
+            plugins,
+            plugin_rx: Some(plugin_rx),
+            pending_plugin_run: None,
+            plugin_folder: None,
+            plugin_selection: None,
             should_quit: false,
             last_tick: std::time::Instant::now(),
         };
@@ -403,6 +421,15 @@ impl App {
             }
         }
 
+        // The plugins are told where rfn starts. The file on the screen is
+        // told with a `select` event once the folder is read, so a plugin
+        // that needs it does not have to wait for the user to move.
+        app.plugins.emit(
+            "startup",
+            serde_json::json!({"cwd": app.current_path.display().to_string()}),
+        );
+        app.plugin_folder = Some(app.current_path.clone());
+
         Ok(app)
     }
 
@@ -443,9 +470,6 @@ impl App {
                                     self.pending_bulk_rename = false;
                                     self.bulk_rename(terminal).await?;
                                 }
-                                if let Some(path) = self.pending_open.take() {
-                                    self.open_in_terminal(terminal, &path).await?;
-                                }
                             }
                             InputEvent::Queue(event) => {
                                 self.handle_queue_event(event).await?;
@@ -453,9 +477,26 @@ impl App {
                             InputEvent::Load(result) => {
                                 self.apply_load_result(result).await;
                             }
+                            InputEvent::Plugin(message) => {
+                                self.handle_plugin(message).await?;
+                            }
+                        }
+                        if let Some(path) = self.pending_open.take() {
+                            self.open_in_terminal(terminal, &path).await?;
+                        }
+                        if let Some((program, args)) = self.pending_plugin_run.take() {
+                            let args: Vec<std::ffi::OsString> =
+                                args.into_iter().map(std::ffi::OsString::from).collect();
+                            self.run_in_terminal(
+                                terminal,
+                                std::ffi::OsStr::new(&program),
+                                &args,
+                            )
+                            .await?;
                         }
                         terminal.draw(|f| self.render(f))?;
                         self.report_path();
+                        self.report_plugins();
                     }
                 }
             }
@@ -486,6 +527,10 @@ impl App {
         );
         save_queue(&self.queue);
 
+        // The plugins are told that the window is closing, and are given a
+        // moment to close themselves.
+        self.plugins.shutdown().await;
+
         Ok(())
     }
 
@@ -512,6 +557,18 @@ impl App {
                     Err(mpsc::error::TryRecvError::Disconnected) => {
                         self.load_rx = None;
                         self.loading = false;
+                    }
+                    Err(mpsc::error::TryRecvError::Empty) => {}
+                }
+            }
+
+            // What a plugin said is used at once, so a notice does not wait
+            // for the next key.
+            if let Some(rx) = self.plugin_rx.as_mut() {
+                match rx.try_recv() {
+                    Ok(message) => return Ok(Some(InputEvent::Plugin(message))),
+                    Err(mpsc::error::TryRecvError::Disconnected) => {
+                        self.plugin_rx = None;
                     }
                     Err(mpsc::error::TryRecvError::Empty) => {}
                 }
@@ -1124,6 +1181,144 @@ impl App {
         crate::terminal::report_path(&self.current_path);
     }
 
+    /// Tell the plugins where rfn is and what is on the screen.
+    ///
+    /// Only changes are sent, so a plugin is not woken up for nothing on
+    /// every redraw.
+    fn report_plugins(&mut self) {
+        if self.plugins.is_empty() {
+            return;
+        }
+
+        if self.plugin_folder.as_deref() != Some(self.current_path.as_path()) {
+            let previous = self.plugin_folder.take();
+            self.plugins.emit(
+                "folder-change",
+                serde_json::json!({
+                    "cwd": self.current_path.display().to_string(),
+                    "previous": previous.map(|path| path.display().to_string()),
+                }),
+            );
+            self.plugin_folder = Some(self.current_path.clone());
+        }
+
+        let entry = self.selected_entry();
+        let name = entry.map(|entry| entry.name.clone());
+        if name != self.plugin_selection {
+            if let Some(entry) = entry {
+                self.plugins.emit(
+                    "select",
+                    serde_json::json!({
+                        "cwd": self.current_path.display().to_string(),
+                        "name": entry.name,
+                        "path": entry.path.display().to_string(),
+                    }),
+                );
+            }
+            self.plugin_selection = name;
+        }
+    }
+
+    /// A key that a plugin took. The plugin is told about it and the key is
+    /// not used for anything else.
+    fn send_plugin_key(&mut self, index: usize, key: char) {
+        let mut fields = serde_json::json!({
+            "cwd": self.current_path.display().to_string(),
+            "key": key.to_string(),
+        });
+        if let Some(entry) = self.selected_entry() {
+            fields["name"] = serde_json::Value::String(entry.name.clone());
+            fields["path"] = serde_json::Value::String(entry.path.display().to_string());
+        }
+        if !self.marked.is_empty() {
+            let marked: Vec<&str> = self
+                .entries
+                .iter()
+                .filter(|entry| self.marked.contains(&entry.path))
+                .map(|entry| entry.name.as_str())
+                .collect();
+            fields["marked"] = serde_json::json!(marked);
+        }
+        self.plugins.send_to(index, "key", fields);
+    }
+
+    /// Do what a plugin asked for.
+    async fn handle_plugin(&mut self, message: crate::plugin::Message) -> Result<()> {
+        use crate::plugin::{Action, Message};
+
+        match message {
+            Message::Action { index, action } => match action {
+                Action::Notify { text } => {
+                    self.notice = Some(text);
+                }
+                Action::Cd { path } => {
+                    let path = if path.is_absolute() {
+                        path
+                    } else {
+                        self.current_path.join(path)
+                    };
+                    if path.is_dir() {
+                        self.clear_marks();
+                        self.current_path = path;
+                        self.search_query.clear();
+                        self.clear_listing();
+                        self.refresh();
+                    } else {
+                        self.notice = Some(format!("Plugin: {} is not a folder", path.display()));
+                    }
+                }
+                Action::Refresh => self.refresh(),
+                Action::Select { name } => {
+                    if let Some(index) = self
+                        .display
+                        .iter()
+                        .position(|place| self.entries[*place].name == name)
+                    {
+                        self.list_state.select(Some(index));
+                        self.request_preview();
+                    } else {
+                        self.notice = Some(format!("Plugin: there is no {name} here"));
+                    }
+                }
+                Action::Run { command, args } => {
+                    if command.trim().is_empty() {
+                        self.notice = Some("Plugin: the command is empty".to_string());
+                    } else {
+                        self.pending_plugin_run = Some((command, args));
+                    }
+                }
+                Action::Bind { key } => {
+                    let mut characters = key.chars();
+                    match (characters.next(), characters.next()) {
+                        (Some(key), None) => {
+                            if let Some(previous) = self.plugins.bind(index, key) {
+                                if previous != index {
+                                    self.notice = Some(format!(
+                                        "Plugin: the key {key} was taken from another plugin"
+                                    ));
+                                }
+                            }
+                        }
+                        _ => {
+                            self.notice = Some("Plugin: a key has to be one character".to_string());
+                        }
+                    }
+                }
+            },
+            Message::Problem { plugin, text } => {
+                let text: String = text.chars().take(120).collect();
+                self.notice = Some(format!("Plugin {plugin}: {text}"));
+            }
+            Message::Exited { plugin, code } => {
+                self.notice = Some(match code {
+                    Some(code) if code != 0 => format!("Plugin {plugin} stopped with code {code}"),
+                    _ => format!("Plugin {plugin} stopped"),
+                });
+            }
+        }
+        Ok(())
+    }
+
     /// The path that is printed when rfn is closed and `--print-path` was
     /// given.
     ///
@@ -1624,6 +1819,22 @@ impl App {
                 }
 
                 self.notice = None;
+
+                // A key that a plugin took is given to the plugin before the
+                // keys of the user are looked at, so the plugin can use a key
+                // that rfn would otherwise use.
+                if self.mode == AppMode::Normal && !self.help_visible {
+                    if let crossterm::event::KeyCode::Char(character) = key.code {
+                        let plain = key.modifiers.is_empty()
+                            || key.modifiers == crossterm::event::KeyModifiers::SHIFT;
+                        if plain {
+                            if let Some(index) = self.plugins.key_owner(character) {
+                                self.send_plugin_key(index, character);
+                                return Ok(());
+                            }
+                        }
+                    }
+                }
 
                 if self.help_visible {
                     self.handle_help(key).await?;
@@ -2439,6 +2650,15 @@ impl App {
     /// opens the rest: a picture is better shown by the program that knows
     /// how to show it.
     async fn open_file(&mut self, entry: &FileEntry) -> Result<()> {
+        self.plugins.emit(
+            "open",
+            serde_json::json!({
+                "cwd": self.current_path.display().to_string(),
+                "name": entry.name,
+                "path": entry.path.display().to_string(),
+            }),
+        );
+
         let command = self.config.behavior.open_command.trim();
 
         // The desktop opens the file when the user did not choose a program.
@@ -2491,8 +2711,24 @@ impl App {
     ) -> Result<()> {
         let command = self.terminal_open_command();
         let mut words = command.split_whitespace();
-        let program = words.next().unwrap_or("vi");
+        let program = words.next().unwrap_or("vi").to_string();
+        let mut args: Vec<std::ffi::OsString> =
+            words.map(std::ffi::OsString::from).collect();
+        args.push(path.as_os_str().to_os_string());
+        self.run_in_terminal(terminal, std::ffi::OsStr::new(&program), &args)
+            .await
+    }
 
+    /// Run a program in this terminal and wait until it is closed.
+    ///
+    /// The terminal is given to the program and taken back afterwards, so
+    /// an editor like nvim can work in it.
+    async fn run_in_terminal(
+        &mut self,
+        terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
+        program: &std::ffi::OsStr,
+        args: &[std::ffi::OsString],
+    ) -> Result<()> {
         disable_raw_mode()?;
         execute!(
             terminal.backend_mut(),
@@ -2502,10 +2738,9 @@ impl App {
         terminal.show_cursor()?;
 
         let mut child = tokio::process::Command::new(program);
-        for word in words {
-            child.arg(word);
+        for arg in args {
+            child.arg(arg);
         }
-        child.arg(path);
         let status = child.status().await;
 
         enable_raw_mode()?;

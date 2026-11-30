@@ -21,6 +21,23 @@ pub struct AppConfig {
     pub preview: PreviewConfig,
     pub git: GitConfig,
     pub keys: KeyConfig,
+    /// Programs that are told what happens and can answer with an action.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub plugins: Vec<PluginConfig>,
+}
+
+/// One plugin: a program that talks to rfn with one JSON object per line.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct PluginConfig {
+    /// The name that is shown when something goes wrong.
+    pub name: String,
+    /// The program. A `~` at the start is the home folder of the user.
+    pub command: String,
+    /// The arguments that are given to the program.
+    pub args: Vec<String>,
+    /// The events the plugin wants. Empty means every event.
+    pub events: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -229,6 +246,7 @@ impl Default for AppConfig {
             preview: PreviewConfig::default(),
             git: GitConfig::default(),
             keys: KeyConfig::default(),
+            plugins: Vec::new(),
         }
     }
 }

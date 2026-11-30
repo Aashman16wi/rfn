@@ -2174,6 +2174,7 @@ dependencies = [
  "ratatui",
  "ratatui-image",
  "serde",
+ "serde_json",
  "tar",
  "thiserror 1.0.69",
  "tokio",

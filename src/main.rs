@@ -5,6 +5,7 @@ mod content_search;
 mod fs;
 mod icons;
 mod keys;
+mod plugin;
 mod preview;
 mod search;
 mod state;

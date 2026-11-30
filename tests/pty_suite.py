@@ -975,7 +975,104 @@ def main():
            app.has(".secret.txt"), app.text()[-300:])
     app.close()
 
+    # ------------------------------------------------------------- plugins
+    # A plugin is a program that is told what happens and answers with an
+    # action, one JSON object per line.
+    safe_config(ROOT)
+    base = tree("plugins", files=[("a.txt", "1"), ("b.txt", "2")], dirs=["sub"])
+    marker = f"{ROOT}/plugin-ran.txt"
+    quit_marker = f"{ROOT}/plugin-quit.txt"
+    plugin = f"{ROOT}/plugin.py"
+    script = '''#!/usr/bin/env python3
+import json, sys
 
+def send(action):
+    print(json.dumps(action), flush=True)
+
+for key in ("g", "r", "c", "s"):
+    send({"action": "bind", "key": key})
+
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+    event = json.loads(line)
+    kind = event["event"]
+    if kind == "startup":
+        send({"action": "notify", "text": "plugin ready"})
+    elif kind == "folder-change":
+        send({"action": "notify", "text": "now in " + event["cwd"]})
+    elif kind == "quit":
+        open("__QUIT__", "w").write("bye")
+    elif kind == "key":
+        if event["key"] == "r":
+            send({"action": "run", "command": "/bin/sh",
+                  "args": ["-c", "echo ran > __MARKER__"]})
+        elif event["key"] == "c":
+            send({"action": "cd", "path": "__SUB__"})
+        elif event["key"] == "s":
+            send({"action": "select", "name": "b.txt"})
+        else:
+            send({"action": "notify",
+                  "text": "key " + event["key"] + " on " + event.get("name", "nothing")})
+'''
+    with open(plugin, "w") as handle:
+        handle.write(
+            script.replace("__MARKER__", marker)
+            .replace("__SUB__", f"{base}/sub")
+            .replace("__QUIT__", quit_marker)
+        )
+    os.chmod(plugin, 0o755)
+    config = f"{ROOT}/.config/rfn/config.toml"
+    with open(config, "a") as handle:
+        handle.write(f'''
+[[plugins]]
+name = "tester"
+command = "{plugin}"
+events = ["startup", "folder-change", "key"]
+''')
+
+    app = App(base)
+    time.sleep(1.2)
+    record("the plugin is told that rfn started", app.has("plugin ready"),
+           app.text()[-300:])
+    app.key(b"g")
+    time.sleep(0.8)
+    record("the plugin gets the key it bound", app.has("key g on sub"),
+           app.text()[-300:])
+    app.key(b"s")
+    time.sleep(0.8)
+    record("the plugin can put the cursor on a file", "b.txt" in app.status(),
+           app.status())
+    app.key(b"c")
+    time.sleep(1.0)
+    record("the plugin can change the folder", app.has("now in"),
+           app.text()[-300:])
+    app.key(b"r")
+    time.sleep(1.5)
+    record("the plugin can run a program", os.path.exists(marker),
+           str(os.listdir(ROOT)))
+    record("rfn is still there after the program", app.alive())
+    app.quit_and_read()
+    record("the plugin is told that rfn is closing", os.path.exists(quit_marker),
+           str(os.listdir(ROOT)))
+    safe_config(ROOT)
+
+    # A plugin that cannot start is reported, not hidden.
+    with open(config, "a") as handle:
+        handle.write('''
+[[plugins]]
+name = "broken"
+command = "/no/such/program-for-rfn"
+''')
+    app = App(base)
+    time.sleep(1.0)
+    record("a plugin that does not start is reported", app.has("Plugin broken"),
+           app.text()[-300:])
+    app.close()
+    safe_config(ROOT)
+
+    # --------------------------------------------------------- bulk rename
     base = tree("bulk", files=[("one.txt", "1"), ("two.txt", "2")])
     editor = f"{ROOT}/editor.sh"
     with open(editor, "w") as handle:
