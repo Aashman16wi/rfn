@@ -600,6 +600,26 @@ pathlib.Path({png!r}).write_bytes(data)
         record("zoom reset does not crash", app.alive())
         app.close()
 
+    # ---------------------------------------------------- video and sound
+    # The video and sound previews are gone, a file like that is simply
+    # shown as a binary file and nothing may break.
+    base = tree("media", files=[("clip.mp4", "\x00\x00\x00\x18ftypmp42"),
+                                ("song.mp3", "ID3\x00\x00\x00"),
+                                ("plain.txt", "hello\n")])
+    app = App(base)
+    time.sleep(1.5)
+    record("survives a video file", app.alive())
+    record("the video file is listed", app.has("clip.mp4"))
+    record("the video file has no picture", not app.has("ffprobe"), app.text()[:120])
+    # The files are in the order clip.mp4, plain.txt, song.mp3.
+    app.key(b"j")
+    time.sleep(0.8)
+    record("a text file is still previewed", app.has("hello"), app.text()[:160])
+    app.key(b"j")
+    time.sleep(0.8)
+    record("survives a sound file", app.alive())
+    app.close()
+
     print("\n" + "=" * 60)
     failed = [name for name, ok, _ in RESULTS if not ok]
     print(f"{len(RESULTS) - len(failed)}/{len(RESULTS)} checks passed")
