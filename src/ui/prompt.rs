@@ -19,6 +19,7 @@ pub fn render_input(
 ) {
     let (label, color) = match mode {
         AppMode::Search => ("Search", Color::Cyan),
+        AppMode::FindInFiles => ("Find in files", Color::Cyan),
         AppMode::Rename => ("Rename", Color::Yellow),
         AppMode::NewFile => ("New file", Color::Green),
         AppMode::NewDir => ("New dir", Color::Green),

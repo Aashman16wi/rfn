@@ -50,8 +50,8 @@ class App:
         if self.pid == 0:
             os.environ["TERM"] = "xterm-256color"
             os.environ["XDG_STATE_HOME"] = STATE
-            os.environ.pop("XDG_CONFIG_HOME", None)
             os.environ["HOME"] = ROOT
+            os.environ.pop("XDG_CONFIG_HOME", None)
             os.environ.pop("RFN_THEME", None)
             if env:
                 os.environ.update(env)
@@ -165,6 +165,7 @@ def file_rows(screen):
             rows.append(found.group(0))
     return rows
 
+
 def safe_config(root):
     """A config that never opens a file with the program of the desktop.
 
@@ -178,12 +179,11 @@ def safe_config(root):
         handle.write('[behavior]\nopen_command = "true"\n')
 
 
-
 def main():
     shutil.rmtree(ROOT, ignore_errors=True)
     os.makedirs(ROOT, exist_ok=True)
-    safe_config(ROOT)
     os.makedirs(STATE, exist_ok=True)
+    safe_config(ROOT)
 
     # ------------------------------------------------------------ scrolling
     folder = many_files("many", 300)

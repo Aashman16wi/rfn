@@ -45,8 +45,8 @@ class App:
         if self.pid == 0:
             os.environ["TERM"] = "xterm-256color"
             os.environ["XDG_STATE_HOME"] = STATE
-            os.environ.pop("XDG_CONFIG_HOME", None)
             os.environ["HOME"] = ROOT
+            os.environ.pop("XDG_CONFIG_HOME", None)
             os.environ.pop("RFN_THEME", None)
             if env:
                 os.environ.update(env)
@@ -150,6 +150,7 @@ def tree(name, files=(), dirs=()):
             handle.write(content)
     return base
 
+
 def safe_config(root):
     """A config that never opens a file with the program of the desktop.
 
@@ -163,12 +164,11 @@ def safe_config(root):
         handle.write('[behavior]\nopen_command = "true"\n')
 
 
-
 def main():
     shutil.rmtree(ROOT, ignore_errors=True)
     os.makedirs(ROOT, exist_ok=True)
-    safe_config(ROOT)
     os.makedirs(STATE, exist_ok=True)
+    safe_config(ROOT)
 
     # ---------------------------------------------------------------- CLI
     result = subprocess.run([RFN, "--generate-config"], capture_output=True)
@@ -255,6 +255,53 @@ def main():
     time.sleep(0.4)
     record("escape brings every file back", app.has("readme.md") and app.has("config.toml"))
     app.close()
+
+    # ---------------------------------------------- search inside the files
+    # The text is looked for in the files themselves, not in their names.
+    if shutil.which("rg"):
+        base = tree("inside", files=[("plain.txt", "nothing here\n"),
+                                     ("src/beta.rs", "let x = 1;\nlet hello = 2;\n"),
+                                     ("src/gamma.rs", "hello world\nsecond line\n")],
+                    dirs=["src"])
+        app = App(base)
+        app.key(b"f")
+        app.key(b"hello")
+        time.sleep(0.4)
+        record("the prompt asks for the text to look for",
+               "find in files" in app.status().lower(), app.status())
+        app.key(b"\r")
+        time.sleep(1.5)
+        record("the places where the text was found are shown",
+               "beta.rs:2" in app.text() and "gamma.rs:1" in app.text(),
+               app.pane())
+        record("the status bar says how many were found",
+               "2 found" in app.status(), app.status())
+
+        # The cursor moves through the places that were found.
+        app.key(b"j")
+        time.sleep(0.4)
+        record("the cursor moves to the next place",
+               "2/2 found" in app.status(), app.status())
+        app.key(b"k")
+        time.sleep(0.4)
+        record("the cursor moves back",
+               "1/2 found" in app.status(), app.status())
+
+        # Enter opens the file where the text was found.
+        app.key(b"\r")
+        time.sleep(1.5)
+        record("the file with the text was opened",
+               "beta.rs" in app.status(), app.status())
+        record("the preview starts at the line of the text",
+               "let hello = 2;" in app.text(), app.text()[:200])
+
+        # And the way back.
+        app.key(b"\x1b")
+        time.sleep(0.4)
+        record("escape leaves the search", "FOUND" not in app.status(), app.status())
+        app.close()
+    else:
+        print("SKIP  search inside the files (ripgrep is not installed)")
 
     # ----------------------------------------------------------- the tabs
     # A tab has to keep its files, even when the folder was still loading.
@@ -556,6 +603,7 @@ def main():
     time.sleep(1.5)
     record("open with runs the command", os.path.exists(marker))
     app.close()
+
     # ----------------------------------------- the program that opens a file
     # The user can choose the program, so a file does not have to go to the
     # program of the desktop.
@@ -621,7 +669,6 @@ def main():
            "pic.png" not in with_program, with_program)
     app.close()
     safe_config(ROOT)
-
 
     # --------------------------------------------------------- bulk rename
     base = tree("bulk", files=[("one.txt", "1"), ("two.txt", "2")])

@@ -21,6 +21,7 @@ pub async fn generate_preview(
     max_size: u64,
     show_images: bool,
     show_icons: bool,
+    start_line: usize,
 ) -> Result<PreviewContent> {
     if entry.is_dir() {
         return Ok(read_dir_preview(&entry.path, show_icons).await);
@@ -43,7 +44,7 @@ pub async fn generate_preview(
         if let Some(thumb) = make_thumbnail(&entry.path, ThumbKind::Svg).await {
             return Ok(PreviewContent::image(thumb));
         }
-        return read_text_preview(&entry.path).await;
+        return read_text_preview(&entry.path, start_line).await;
     }
 
     if show_images && is_image(mime, &ext) {
@@ -64,7 +65,7 @@ pub async fn generate_preview(
     }
 
     if is_text(mime, &ext) {
-        return read_text_preview(&entry.path).await;
+        return read_text_preview(&entry.path, start_line).await;
     }
 
     Ok(PreviewContent::binary())
@@ -172,15 +173,27 @@ pub fn is_text(mime: &str, ext: &str) -> bool {
         )
 }
 
-async fn read_text_preview(path: &Path) -> Result<PreviewContent> {
+/// Read a text file for the preview.
+///
+/// `start_line` says which line should be the first one on the screen. It
+/// is used when the user comes from a search and wants to see the place
+/// where the text was found.
+async fn read_text_preview(path: &Path, start_line: usize) -> Result<PreviewContent> {
     // Only the head of the file is read. The preview shows the first lines
     // only, so reading a file of ten megabytes would be wasted work.
+    // When a line further down is wanted, more of the file has to be read
+    // to get there.
+    let limit = if start_line == 0 {
+        MAX_TEXT_BYTES
+    } else {
+        MAX_TEXT_BYTES.saturating_mul(16)
+    };
     let mut file = tokio::fs::File::open(path).await?;
-    let mut bytes = Vec::with_capacity(MAX_TEXT_BYTES);
-    tokio::io::AsyncReadExt::take(&mut file, MAX_TEXT_BYTES as u64)
+    let mut bytes = Vec::with_capacity(limit);
+    tokio::io::AsyncReadExt::take(&mut file, limit as u64)
         .read_to_end(&mut bytes)
         .await?;
-    let complete = bytes.len() < MAX_TEXT_BYTES;
+    let complete = bytes.len() < limit;
 
     if bytes.iter().take(8192).any(|b| *b == 0) {
         return Ok(PreviewContent::binary());
@@ -188,6 +201,17 @@ async fn read_text_preview(path: &Path) -> Result<PreviewContent> {
 
     let content = String::from_utf8_lossy(&bytes);
     let mut lines: Vec<&str> = content.lines().collect();
+
+    // The lines before the one that is wanted are thrown away.
+    if start_line > 0 {
+        if start_line >= lines.len() {
+            return Ok(PreviewContent::text(
+                "[the line is not in the preview]".to_string(),
+            ));
+        }
+        lines.drain(..start_line);
+    }
+
     let truncated = lines.len() > MAX_TEXT_LINES;
     lines.truncate(MAX_TEXT_LINES);
 

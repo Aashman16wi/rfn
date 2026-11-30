@@ -1,6 +1,7 @@
 mod app;
 mod clipboard;
 mod config;
+mod content_search;
 mod fs;
 mod icons;
 mod keys;

@@ -66,6 +66,11 @@ enum LoadResult {
         /// The picture, already cut down to the size of the window.
         image: Option<image::DynamicImage>,
     },
+    /// The places where the text was found inside the files.
+    Search {
+        generation: u64,
+        results: crate::content_search::Results,
+    },
     Error {
         generation: u64,
         path: PathBuf,
@@ -180,6 +185,15 @@ pub struct App {
     theme_index: usize,
     bookmark_state: ratatui::widgets::ListState,
     search_query: String,
+    /// The places where the text was found, when a search inside the files
+    /// was made.
+    content_search: Option<crate::content_search::Results>,
+    /// The text that is being typed for a search inside the files.
+    find_buffer: String,
+    /// Counts the searches, so the result of an old one is thrown away.
+    search_generation: u64,
+    /// The line of the file that should be the first one in the preview.
+    preview_line: Option<usize>,
     rename_buffer: String,
     new_name_buffer: String,
 
@@ -216,10 +230,10 @@ pub struct App {
     help_scroll: usize,
     help_max_scroll: usize,
     notice: Option<String>,
+    pending_bulk_rename: bool,
     /// The file that is opened in this terminal, when the program the user
     /// chose needs the terminal.
     pending_open: Option<PathBuf>,
-    pending_bulk_rename: bool,
 
     should_quit: bool,
     last_tick: std::time::Instant,
@@ -281,6 +295,10 @@ impl App {
             theme_index: 0,
             bookmark_state: ratatui::widgets::ListState::default(),
             search_query: String::new(),
+            content_search: None,
+            find_buffer: String::new(),
+            search_generation: 0,
+            preview_line: None,
             rename_buffer: String::new(),
             new_name_buffer: String::new(),
             clipboard: ClipboardOp::None,
@@ -307,8 +325,8 @@ impl App {
             help_scroll: 0,
             help_max_scroll: 0,
             notice: None,
-            pending_open: None,
             pending_bulk_rename: false,
+            pending_open: None,
             should_quit: false,
             last_tick: std::time::Instant::now(),
         };
@@ -384,9 +402,9 @@ impl App {
                                 if self.pending_bulk_rename {
                                     self.pending_bulk_rename = false;
                                     self.bulk_rename(terminal).await?;
+                                }
                                 if let Some(path) = self.pending_open.take() {
                                     self.open_in_terminal(terminal, &path).await?;
-                                }
                                 }
                             }
                             InputEvent::Queue(event) => {
@@ -566,8 +584,12 @@ impl App {
             return;
         }
 
-        // The cursor goes back to the file that is on the screen now.
-        self.keep_selection = self.selected_entry().map(|entry| entry.name.clone());
+        // The cursor goes back to the file that is on the screen now. When
+        // a file was already chosen, that one is kept: the user wants to
+        // see that file and not the first one of the folder.
+        if self.keep_selection.is_none() {
+            self.keep_selection = self.selected_entry().map(|entry| entry.name.clone());
+        }
 
         self.load_generation = self.load_generation.wrapping_add(1);
         let generation = self.load_generation;
@@ -678,6 +700,21 @@ impl App {
                 self.preview_content = content;
                 self.preview_protocol = image.map(|picture| self.picker.new_resize_protocol(picture));
                 let _ = path;
+            }
+            LoadResult::Search { generation, results } => {
+                // A search that was started before another one is not put
+                // on the screen, the newer one is the answer.
+                if generation != self.search_generation {
+                    return;
+                }
+                let error = results.error.clone();
+                let found = results.matches.len();
+                self.content_search = Some(results);
+                if let Some(error) = error {
+                    self.notice = Some(error);
+                } else if found == 0 {
+                    self.notice = Some("Nothing found".to_string());
+                }
             }
             LoadResult::Git {
                 generation,
@@ -904,6 +941,9 @@ impl App {
         // Every file starts at the top, a scroll from the file before it
         // would hide the first lines of this one.
         self.preview_scroll = 0;
+        // Sometimes the file has to start at a certain line, when the user
+        // comes from a search and wants to see where the text was found.
+        let start_line = self.preview_line.take().unwrap_or(0);
         // The file and the time it was changed. They are used to notice
         // later that the file was changed and the preview has to be made
         // again.
@@ -925,7 +965,7 @@ impl App {
 
         tokio::spawn(async move {
             let mut content =
-                match generate_preview(&entry, max_size, show_images, show_icons).await {
+                match generate_preview(&entry, max_size, show_images, show_icons, start_line).await {
                     Ok(content) => content,
                     Err(_) => PreviewContent::none(),
                 };
@@ -1101,9 +1141,13 @@ impl App {
 
         let show_tabs = self.tabs.len() > 1;
         let in_trash = self.mode == AppMode::TrashBrowser;
+        // The places where the text was found are shown in the preview pane.
+        // When the preview is off, it is turned on for as long as the
+        // results are on the screen, so they can be seen at all.
+        let show_preview = self.show_preview || self.content_search.is_some();
         let areas = crate::ui::layout(
             area,
-            self.show_preview,
+            show_preview,
             self.config.ui.show_parent && !in_trash,
             show_tabs,
         );
@@ -1202,6 +1246,11 @@ impl App {
 
         // Preview
         if let Some(preview_area) = areas.preview {
+            // The places where the text was found take the place of the
+            // preview, so the preview is not drawn at all.
+            if self.content_search.is_some() {
+                // Nothing to do here, the results are drawn below.
+            } else {
             // In the trash the file itself is gone, so show where it came from.
             let trash_preview = if in_trash {
                 self.trash_list_state
@@ -1234,6 +1283,14 @@ impl App {
                 self.preview_scroll,
                 self.preview_zoom,
             );
+            }
+        }
+
+        // The places where the text was found take the place of the
+        // preview, so the list of files stays where it is.
+        if let Some(results) = self.content_search.as_ref() {
+            let area = areas.preview.unwrap_or(areas.current);
+            crate::ui::content_search::render(frame, area, results, colors);
         }
 
         // Transient error notice above the status bar.
@@ -1283,6 +1340,7 @@ impl App {
             self.sort_by,
             self.reverse_sort,
             &self.search_query,
+            self.content_search.as_ref(),
             &self.config.ui.theme,
             colors,
             &self.current_path,
@@ -1295,6 +1353,13 @@ impl App {
                 status_area,
                 self.mode,
                 &self.search_query,
+                self.config.ui.active_colors(),
+            ),
+            AppMode::FindInFiles => crate::ui::prompt::render_input(
+                frame,
+                status_area,
+                self.mode,
+                &self.find_buffer,
                 self.config.ui.active_colors(),
             ),
             AppMode::Rename => crate::ui::prompt::render_input(
@@ -1430,6 +1495,8 @@ impl App {
                 match self.mode {
                     AppMode::Normal => self.handle_normal(key).await?,
                     AppMode::Search => self.handle_search(key).await?,
+                    AppMode::FindInFiles => self.handle_find_in_files(key).await?,
+                    AppMode::SearchResults => self.handle_search_results(key).await?,
                     AppMode::Rename => self.handle_rename(key).await?,
                     AppMode::NewFile => self.handle_new_file(key).await?,
                     AppMode::NewDir => self.handle_new_dir(key).await?,
@@ -1649,6 +1716,10 @@ impl App {
                     self.rebuild_display();
                     self.mode = AppMode::Search;
                 }
+                Action::FindInFiles => {
+                    self.find_buffer.clear();
+                    self.mode = AppMode::FindInFiles;
+                }
                 Action::ToggleHidden => {
                     self.show_hidden = !self.show_hidden;
                     self.refresh();
@@ -1826,6 +1897,158 @@ impl App {
         Ok(())
     }
 
+    /// The text of a search inside the files is being typed.
+    async fn handle_find_in_files(&mut self, key: crossterm::event::KeyEvent) -> Result<()> {
+        match key.code {
+            crossterm::event::KeyCode::Esc => {
+                self.mode = AppMode::Normal;
+                self.find_buffer.clear();
+            }
+            crossterm::event::KeyCode::Enter => {
+                let query = self.find_buffer.trim().to_string();
+                self.mode = AppMode::Normal;
+                self.find_buffer.clear();
+                if !query.is_empty() {
+                    self.start_content_search(query);
+                }
+            }
+            crossterm::event::KeyCode::Backspace => {
+                self.find_buffer.pop();
+            }
+            crossterm::event::KeyCode::Char(c) => {
+                self.find_buffer.push(c);
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// The places where the text was found are on the screen.
+    ///
+    /// The cursor moves through the places that were found. Every other key
+    /// does what it does in the normal mode, so `q` still quits.
+    async fn handle_search_results(&mut self, key: crossterm::event::KeyEvent) -> Result<()> {
+        // The cursor moves through the places that were found. The keys are
+        // the ones the user configured, so `j` and `k` work as well as the
+        // arrow keys.
+        if let Some(Action::Up) = self.key_mapper.get_action(key) {
+            if let Some(results) = self.content_search.as_mut() {
+                results.move_by(-1);
+            }
+            return Ok(());
+        }
+        if let Some(Action::Down) = self.key_mapper.get_action(key) {
+            if let Some(results) = self.content_search.as_mut() {
+                results.move_by(1);
+            }
+            return Ok(());
+        }
+
+        match key.code {
+            crossterm::event::KeyCode::Esc => {
+                self.close_content_search();
+            }
+            crossterm::event::KeyCode::Enter => {
+                self.open_search_match().await?;
+            }
+            _ => {
+                let mode = self.mode;
+                self.mode = AppMode::Normal;
+                self.handle_normal(key).await?;
+                // The search is still open when the key did not change the
+                // mode, so the places that were found stay on the screen.
+                if self.mode == AppMode::Normal && mode == AppMode::SearchResults {
+                    self.mode = AppMode::SearchResults;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Close the list of places that were found.
+    fn close_content_search(&mut self) {
+        self.content_search = None;
+        self.mode = AppMode::Normal;
+        self.request_preview();
+    }
+
+    /// Look for the text in the files of the current folder.
+    ///
+    /// The work is done in the background, so a big folder does not freeze
+    /// the window.
+    fn start_content_search(&mut self, query: String) {
+        let root = self.current_path.clone();
+        let show_hidden = self.show_hidden;
+
+        self.search_generation = self.search_generation.wrapping_add(1);
+        let generation = self.search_generation;
+
+        self.content_search = Some(crate::content_search::Results {
+            root: root.clone(),
+            query: query.clone(),
+            running: true,
+            ..Default::default()
+        });
+        self.mode = AppMode::SearchResults;
+
+        let Some(tx) = self.load_tx.clone() else {
+            return;
+        };
+
+        tokio::spawn(async move {
+            let results = crate::content_search::search(&root, &query, show_hidden).await;
+            let _ = tx.send(LoadResult::Search { generation, results });
+        });
+    }
+
+    /// Go to the file of the place that is on the screen and show the line
+    /// where the text was found.
+    async fn open_search_match(&mut self) -> Result<()> {
+        let Some(results) = self.content_search.as_ref() else {
+            return Ok(());
+        };
+        let Some(found) = results.current().cloned() else {
+            return Ok(());
+        };
+
+        let full = results.root.join(&found.path);
+        let folder = full
+            .parent()
+            .map(|path| path.to_path_buf())
+            .unwrap_or_else(|| results.root.clone());
+        let name = full
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+
+        // The preview starts at the line where the text was found.
+        self.preview_line = Some(found.line.saturating_sub(1));
+        self.content_search = None;
+        self.mode = AppMode::Normal;
+
+        if folder == self.current_path {
+            // The file is in the folder that is on the screen, so only the
+            // cursor has to move.
+            if let Some(index) = self
+                .display
+                .iter()
+                .position(|place| self.entries[*place].name == name)
+            {
+                self.list_state.select(Some(index));
+            }
+            self.request_preview();
+            return Ok(());
+        }
+
+        // The file is in another folder, so that folder has to be read.
+        self.current_path = folder;
+        self.keep_selection = Some(name);
+        self.search_query.clear();
+        self.rebuild_display();
+        self.refresh();
+        Ok(())
+    }
+
     async fn handle_rename(&mut self, key: crossterm::event::KeyEvent) -> Result<()> {
         match key.code {
             crossterm::event::KeyCode::Esc => {
@@ -1998,6 +2221,7 @@ impl App {
         }
         Ok(())
     }
+
     /// Open a file.
     ///
     /// Without a program of the user, the desktop of the system opens the
@@ -2096,7 +2320,6 @@ impl App {
         }
         Ok(())
     }
-
 
     async fn go_parent(&mut self) -> Result<()> {
         if let Some(parent) = self.current_path.parent().map(Path::to_path_buf) {

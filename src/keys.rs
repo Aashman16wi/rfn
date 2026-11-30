@@ -19,6 +19,8 @@ pub enum Action {
     Paste,
     Cut,
     Search,
+    /// Look for the text inside the files.
+    FindInFiles,
     ToggleHidden,
     TogglePreview,
     ToggleGit,
@@ -76,6 +78,7 @@ impl KeyMapper {
         Self::add_keys(&mut map, &config.paste, Action::Paste);
         Self::add_keys(&mut map, &config.cut, Action::Cut);
         Self::add_keys(&mut map, &config.search, Action::Search);
+        Self::add_keys(&mut map, &config.find_in_files, Action::FindInFiles);
         Self::add_keys(&mut map, &config.toggle_hidden, Action::ToggleHidden);
         Self::add_keys(&mut map, &config.toggle_preview, Action::TogglePreview);
         Self::add_keys(&mut map, &config.toggle_git, Action::ToggleGit);

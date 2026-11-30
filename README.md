@@ -22,6 +22,8 @@ crates.io and there are no prebuilt binaries — build it from source.
 
 - Three columns: parent directory, current directory, preview.
 - Vim-style navigation and a fuzzy search filter.
+- Search inside the files themselves (`f`), done by ripgrep: the places where
+  the text was found are listed, and `Enter` opens the file at that line.
 - Preview pane:
   - text and source files (200 lines, only the first 64 KB are read)
   - images (PNG/JPEG/GIF/WebP/… through the terminal's graphics protocol)
@@ -44,10 +46,10 @@ crates.io and there are no prebuilt binaries — build it from source.
 - Preview scroll (`J`/`K`), image zoom (`=`/`-`) and reset (`0`).
 - Bookmarks (`m`/`M`): `m` marks the current directory, `M` opens the bookmark list.
 - Mark every file (`a`), turn the marks around (`A`), file info (`i`).
+- Run a command in the current directory (`;`) and put a path on the clipboard (`Y`).
 - The program that opens a file can be chosen, and it can run in the terminal
   (so `nvim` works without fighting over the screen). Text files go to that
   program, pictures and the rest go to the desktop.
-- Run a command in the current directory (`;`) and put a path on the clipboard (`Y`).
 - The status bar shows the free room on the disk.
 - Directories load in the background, so a big folder never freezes the interface.
 - Hidden-file toggle and sort by name/size/time/extension. Names are read the
@@ -71,6 +73,7 @@ Optional tools, used when present:
 |------|----------|
 | `rsvg-convert` | SVG thumbnails |
 | `pdftoppm`, `pdftotext` | PDF thumbnails and text |
+| `rg` (ripgrep) | Searching inside the files |
 
 Image previews use the Kitty, iTerm2 or Sixel protocol, depending on
 `preview.image_backend`. On terminals without any of those, rfn falls back to
@@ -122,6 +125,7 @@ theme = "tokyo-night"  # any built-in theme, or "custom" to use [ui.colors] belo
 
 [behavior]
 confirm_delete = true
+use_trash = true
 # The program that opens a file. Empty means the desktop of the system
 # (xdg-open), which opens .txt files in a GUI editor.
 # A program of the user opens the text files. Pictures and the rest go to
@@ -130,7 +134,6 @@ confirm_delete = true
 # When the program runs in this terminal, rfn gives the terminal to it and
 # waits until it is closed. Turn this on for editors like nvim or nano.
 # open_in_terminal = true
-use_trash = true
 
 [preview]
 enabled = true
@@ -174,7 +177,8 @@ sort = ["s"]
 | `g` | Toggle git status |
 | `R` / `Ctrl+r` | Refresh |
 | `s` / `S` | Cycle sort / reverse |
-| `/` | Search |
+| `/` | Search in the names |
+| `f` | Search inside the files (needs ripgrep) |
 | `?` | Help |
 | `q` / `Ctrl+c` | Quit |
 | `m` | Bookmark current directory |
@@ -191,6 +195,22 @@ sort = ["s"]
 | `Ctrl+t` | Change theme without restarting |
 
 Mouse wheel scrolls and left click selects.
+
+### Searching
+
+`/` looks for the text in the *names* of the files. The letters do not have to
+be next to each other: `cfg` finds `config.toml`, and the files that match
+better come first.
+
+`f` looks for the text *inside* the files. The work is done by ripgrep, so it
+is fast and it leaves the files that `.gitignore` names alone. The places
+where the text was found are shown in the preview pane:
+
+| Key | Action |
+|-----|--------|
+| `j` / `k` | Move through the places that were found |
+| `Enter` | Open the file, with the preview starting at that line |
+| `Esc` | Close the list |
 
 ### Transfer queue
 
@@ -276,7 +296,9 @@ spacing and the order of the sections are left alone.
 - A file is never put over a folder: rfn refuses, because a folder can hold a
   whole tree.
 - The sort order and the hidden-file setting are the same in every folder.
-- There is no search inside the content of a file, only in its name.
+- The search inside the files needs ripgrep. Without it rfn says so; there is
+  no built-in replacement. The search does not look inside binary files, and
+  it follows `.gitignore` like ripgrep does.
 - The mouse can scroll and select. There is no double click and the parent
   column cannot be clicked.
 - Renaming or creating a file never overwrites an existing one: rfn refuses

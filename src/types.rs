@@ -114,6 +114,10 @@ impl PreviewContent {
 pub enum AppMode {
     Normal,
     Search,
+    /// The text of a search inside the files is being typed.
+    FindInFiles,
+    /// The places where the text was found are on the screen.
+    SearchResults,
     Rename,
     NewFile,
     NewDir,

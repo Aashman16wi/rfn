@@ -79,6 +79,7 @@ pub struct BehaviorConfig {
     pub confirm_quit: bool,
     pub sort_by: SortBy,
     pub sort_dirs_first: bool,
+    pub reverse_sort: bool,
     /// The program that opens a file.
     ///
     /// When it is empty, the desktop of the system is asked and the file is
@@ -92,7 +93,6 @@ pub struct BehaviorConfig {
     /// When it does not, the program is started in the background, which is
     /// what a program with a window of its own needs.
     pub open_in_terminal: bool,
-    pub reverse_sort: bool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -148,6 +148,8 @@ pub struct KeyConfig {
     pub paste: Vec<String>,
     pub cut: Vec<String>,
     pub search: Vec<String>,
+    /// The key that looks for the text inside the files.
+    pub find_in_files: Vec<String>,
     pub toggle_hidden: Vec<String>,
     pub toggle_preview: Vec<String>,
     pub toggle_git: Vec<String>,
@@ -381,9 +383,9 @@ impl Default for BehaviorConfig {
             confirm_quit: false,
             sort_by: SortBy::Name,
             sort_dirs_first: true,
+            reverse_sort: false,
             open_command: String::new(),
             open_in_terminal: false,
-            reverse_sort: false,
         }
     }
 }
@@ -425,6 +427,7 @@ impl Default for KeyConfig {
             paste: vec!["p".into()],
             cut: vec!["x".into()],
             search: vec!["/".into()],
+            find_in_files: vec!["f".into()],
             toggle_hidden: vec![".".into()],
             toggle_preview: vec!["P".into()],
             toggle_git: vec!["g".into()],

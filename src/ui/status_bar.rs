@@ -25,6 +25,7 @@ pub fn render(
     sort_by: SortBy,
     reverse_sort: bool,
     search_query: &str,
+    content_search: Option<&crate::content_search::Results>,
     theme: &str,
     colors: &ColorConfig,
     current_path: &std::path::Path,
@@ -51,6 +52,29 @@ pub fn render(
     if !search_query.is_empty() {
         left.push(Span::styled(
             format!(" /{search_query} "),
+            Style::default()
+                .bg(parse_color(&colors.border))
+                .fg(accent)
+                .add_modifier(Modifier::BOLD),
+        ));
+        left.push(Span::raw(" "));
+    }
+
+    // How many places were found, and which one is on the screen.
+    if let Some(results) = content_search {
+        let found = results.matches.len();
+        let place = if found == 0 {
+            0
+        } else {
+            results.selected.min(found - 1) + 1
+        };
+        let label = if results.running {
+            " searching ".to_string()
+        } else {
+            format!(" {place}/{found} found ")
+        };
+        left.push(Span::styled(
+            label,
             Style::default()
                 .bg(parse_color(&colors.border))
                 .fg(accent)
@@ -208,6 +232,8 @@ fn mode_style(mode: AppMode, accent: Color) -> (&'static str, Color) {
     match mode {
         AppMode::Normal => ("NORMAL", accent),
         AppMode::Search => ("SEARCH", Color::Rgb(125, 207, 255)),
+        AppMode::FindInFiles => ("FIND", Color::Rgb(125, 207, 255)),
+        AppMode::SearchResults => ("FOUND", Color::Rgb(125, 207, 255)),
         AppMode::Rename => ("RENAME", Color::Rgb(224, 175, 104)),
         AppMode::NewFile => ("NEW FILE", Color::Rgb(158, 206, 106)),
         AppMode::NewDir => ("NEW DIR", Color::Rgb(158, 206, 106)),
