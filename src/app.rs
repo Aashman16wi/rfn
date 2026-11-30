@@ -120,7 +120,8 @@ fn detect_protocol() -> ProtocolType {
 struct TabState {
     current_path: PathBuf,
     entries: Vec<FileEntry>,
-    display: Vec<FileEntry>,
+    /// The files that are on the screen, as places in `entries`.
+    display: Vec<usize>,
     parent_entries: Vec<FileEntry>,
     list_state: ratatui::widgets::ListState,
     search_query: String,
@@ -135,7 +136,11 @@ pub struct App {
 
     current_path: PathBuf,
     entries: Vec<FileEntry>,
-    display: Vec<FileEntry>,
+    /// The files that are on the screen, as places in `entries`.
+    ///
+    /// The files are not copied, so a search in a folder with many files
+    /// does not have to make thousands of copies.
+    display: Vec<usize>,
     parent_entries: Vec<FileEntry>,
     list_state: ratatui::widgets::ListState,
     list_inner: ratatui::layout::Rect,
@@ -310,10 +315,10 @@ impl App {
             app.next_queue_id += 1;
         }
 
-        // The first listing is awaited so the very first frame is complete;
-        // every later refresh happens in the background.
+        // The first listing is asked for in the background. The window is
+        // drawn right away and the files arrive a moment later, so a big
+        // folder does not leave the user staring at a black screen.
         app.refresh();
-        app.wait_for_entries().await;
         app.tabs.push(app.snapshot());
 
         if restore_tabs {
@@ -321,10 +326,10 @@ impl App {
                 let mut restored = Vec::new();
                 for path in &saved.tabs {
                     if path.is_dir() {
-                        app.current_path = path.clone();
-                        app.refresh();
-                        app.wait_for_entries().await;
-                        restored.push(app.snapshot());
+                        // The folder of a tab is read when the tab is
+                        // opened, so the window shows up right away instead
+                        // of after every folder has been read.
+                        restored.push(app.tab_for(path.clone()));
                     }
                 }
                 if !restored.is_empty() {
@@ -332,13 +337,27 @@ impl App {
                     app.active_tab = saved.active.min(app.tabs.len() - 1);
                     app.restore_active_tab();
                     app.refresh();
-                    app.wait_for_entries().await;
                 }
                 app.bookmarks = saved.bookmarks;
             }
         }
 
         Ok(app)
+    }
+
+    /// A tab that points at a folder. The folder is read when the tab is
+    /// opened.
+    fn tab_for(&self, path: PathBuf) -> TabState {
+        TabState {
+            current_path: path,
+            entries: Vec::new(),
+            display: Vec::new(),
+            parent_entries: Vec::new(),
+            list_state: ratatui::widgets::ListState::default(),
+            search_query: String::new(),
+            preview_scroll: 0,
+            preview_zoom: 1.0,
+        }
     }
 
     pub async fn run(&mut self, terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> Result<()> {
@@ -510,7 +529,11 @@ impl App {
         let Some(name) = self.keep_selection.take() else {
             return;
         };
-        if let Some(index) = self.display.iter().position(|entry| entry.name == name) {
+        if let Some(index) = self
+            .display
+            .iter()
+            .position(|place| self.entries[*place].name == name)
+        {
             self.list_state.select(Some(index));
         }
     }
@@ -600,31 +623,6 @@ impl App {
                 }
             }
         });
-    }
-
-    /// Wait for the first listing to arrive. Only used at startup so the
-    /// first frame is complete.
-    async fn wait_for_entries(&mut self) {
-        loop {
-            let received = match self.load_rx.as_mut() {
-                Some(rx) => match rx.try_recv() {
-                    Ok(result) => {
-                        self.apply_load_result(result).await;
-                        !self.loading
-                    }
-                    Err(mpsc::error::TryRecvError::Empty) => false,
-                    Err(mpsc::error::TryRecvError::Disconnected) => {
-                        self.loading = false;
-                        true
-                    }
-                },
-                None => true,
-            };
-            if received {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(2)).await;
-        }
     }
 
     /// Apply a background result, ignoring anything that is out of date.
@@ -816,16 +814,33 @@ impl App {
             .and_then(|index| self.trash_items.get(index))
     }
 
+    /// Put the files on the screen.
+    ///
+    /// Without a search every file is shown in the order the user chose.
+    /// With a search only the files whose name has the letters of the query
+    /// in the same order are shown, the best match first.
+    ///
+    /// The list holds places in `entries`, so no file is copied.
     fn rebuild_display(&mut self) {
-        let query = self.search_query.to_lowercase();
+        let query = self.search_query.trim().to_string();
         self.display = if query.is_empty() {
-            self.entries.clone()
+            (0..self.entries.len()).collect()
         } else {
-            self.entries
+            // The room for the letters is made once and used for every
+            // name, so a big folder does not fill the memory with rubbish.
+            let mut search = crate::search::Search::new(&query);
+            let mut matches: Vec<(i32, usize)> = self
+                .entries
                 .iter()
-                .filter(|entry| entry.name.to_lowercase().contains(&query))
-                .cloned()
-                .collect()
+                .enumerate()
+                .filter_map(|(index, entry)| search.score(&entry.name).map(|score| (score, index)))
+                .collect();
+
+            // The best match first. Files that match just as well keep the
+            // order the user chose.
+            matches.sort_by(|left, right| right.0.cmp(&left.0).then_with(|| left.1.cmp(&right.1)));
+
+            matches.into_iter().map(|(_, index)| index).collect()
         };
 
         if self.display.is_empty() {
@@ -1043,6 +1058,7 @@ impl App {
         self.list_state
             .selected()
             .and_then(|index| self.display.get(index))
+            .and_then(|place| self.entries.get(*place))
     }
 
     fn render(&mut self, frame: &mut ratatui::Frame) {
@@ -1141,6 +1157,7 @@ impl App {
                 frame,
                 areas.current,
                 &self.trash_entries,
+                None,
                 &mut self.trash_list_state,
                 colors,
                 self.config.ui.show_icons,
@@ -1153,7 +1170,8 @@ impl App {
             self.list_inner = crate::ui::file_list::render(
                 frame,
                 areas.current,
-                &self.display,
+                &self.entries,
+                Some(&self.display),
                 &mut self.list_state,
                 colors,
                 self.config.ui.show_icons,
