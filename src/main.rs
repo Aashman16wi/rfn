@@ -323,8 +323,9 @@ KEYBINDINGS:
         Home            Go to top
         G / End         Go to bottom
         Ctrl+u / Ctrl+d Page up / down
-        Mouse wheel     Scroll
+        Mouse wheel     Scroll the list or the preview
         Left click      Select
+        Double click    Open the file or go into the folder
 
     File Operations:
         n               New file

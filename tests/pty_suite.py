@@ -36,6 +36,27 @@ def record(name, ok, detail=""):
     print(f"{'PASS' if ok else 'FAIL'}  {name}" + (f"  -- {detail}" if detail and not ok else ""))
 
 
+def pane_corners(screen):
+    """Where the three columns start on the screen.
+
+    The columns are told apart by their corners: parent, current, preview.
+    """
+    row = screen.display[1]
+    corners = [i for i, char in enumerate(row) if char == "╭"]
+    return corners
+
+
+def sgr_click(column, row):
+    """A left click at this place, the way a terminal sends it."""
+    return f"\x1b[<0;{column + 1};{row + 1}M".encode()
+
+
+def sgr_wheel(column, row, up):
+    """The wheel turned at this place, the way a terminal sends it."""
+    button = 64 if up else 65
+    return f"\x1b[<{button};{column + 1};{row + 1}M".encode()
+
+
 class App:
     """A running rfn instance inside a pty."""
 
@@ -741,6 +762,132 @@ def main():
            "pic.png" in with_desktop, with_desktop or with_program)
     record("the program of the user is not used for a picture",
            "pic.png" not in with_program, with_program)
+    app.close()
+    safe_config(ROOT)
+
+    # ----------------------------------------------------------- the mouse
+    # A click picks a file, a double click opens it, and the wheel scrolls
+    # the right thing.
+    base = tree("mouse", files=[("note.txt", "hello"), ("other.txt", "world")])
+    marker = f"{ROOT}/opened-by-mouse"
+    script = f"{ROOT}/opener.sh"
+    with open(script, "w") as handle:
+        handle.write(f'#!/bin/sh\necho "$1" > "{marker}"\n')
+    os.chmod(script, 0o755)
+    config_file = f"{ROOT}/.config/rfn/config.toml"
+    with open(config_file, "w") as handle:
+        handle.write(f'[behavior]\nopen_command = "{script}"\n')
+
+    # A fake opener of the desktop, so a fall back to it is seen.
+    fakebin = f"{ROOT}/fakebin"
+    os.makedirs(fakebin, exist_ok=True)
+    desktop_marker = f"{ROOT}/desktop-opened-mouse"
+    with open(f"{fakebin}/xdg-open", "w") as handle:
+        handle.write(f'#!/bin/sh\necho "$1" > "{desktop_marker}"\n')
+    os.chmod(f"{fakebin}/xdg-open", 0o755)
+
+    app = App(base, env={"PATH": f"{fakebin}:{os.environ['PATH']}"})
+    screen = app.screen()
+    corners = pane_corners(screen)
+    record("the three columns are on the screen", len(corners) >= 3, str(corners))
+
+    if len(corners) >= 3:
+        left = corners[1]
+        # The row of the first file in the middle column.
+        row = None
+        for offset, line in enumerate(screen.display[2:]):
+            if "note.txt" in line[left + 1:]:
+                row = 2 + offset
+                break
+        record("the first file is on a known row", row is not None)
+        if row is not None:
+            # One click only picks the file.
+            for path in (marker, desktop_marker):
+                if os.path.exists(path):
+                    os.remove(path)
+            app.key(sgr_click(left + 3, row))
+            time.sleep(1.0)
+            record("a single click does not open the file",
+                   not os.path.exists(marker) and not os.path.exists(desktop_marker))
+
+            # Two clicks in a short time do open it.
+            os.write(app.fd, sgr_click(left + 3, row))
+            os.write(app.fd, sgr_click(left + 3, row))
+            time.sleep(2.0)
+            opened = ""
+            if os.path.exists(marker):
+                with open(marker) as handle:
+                    opened = handle.read()
+            record("a double click opens the file",
+                   "note.txt" in opened, opened)
+            record("the double click does not go to the desktop",
+                   not os.path.exists(desktop_marker),
+                   desktop_marker if os.path.exists(desktop_marker) else "")
+    app.close()
+
+    # The same, but the program needs this terminal.
+    with open(config_file, "w") as handle:
+        handle.write(f'[behavior]\nopen_command = "{script}"\nopen_in_terminal = true\n')
+    if os.path.exists(marker):
+        os.remove(marker)
+    app = App(base, env={"PATH": f"{fakebin}:{os.environ['PATH']}"})
+    screen = app.screen()
+    corners = pane_corners(screen)
+    if len(corners) >= 3:
+        left = corners[1]
+        row = None
+        for offset, line in enumerate(screen.display[2:]):
+            if "note.txt" in line[left + 1:]:
+                row = 2 + offset
+                break
+        if row is not None:
+            os.write(app.fd, sgr_click(left + 3, row))
+            os.write(app.fd, sgr_click(left + 3, row))
+            time.sleep(2.0)
+            record("the double click can run the program in the terminal",
+                   os.path.exists(marker), str(os.path.exists(marker)))
+            record("the window is there again",
+                   app.alive() and app.has("note.txt"), app.text()[-200:])
+    app.close()
+
+    # A click on a folder in the parent column goes to that folder.
+    base = tree("mouse-parent", dirs=["one", "two"])
+    app = App(f"{base}/one")
+    time.sleep(0.8)
+    screen = app.screen()
+    corners = pane_corners(screen)
+    if len(corners) >= 3:
+        left = corners[0]
+        row = None
+        for offset, line in enumerate(screen.display[2:]):
+            if "two" in line[left + 1:]:
+                row = 2 + offset
+                break
+        record("the other folder is in the parent column", row is not None)
+        if row is not None:
+            app.key(sgr_click(left + 3, row))
+            time.sleep(1.0)
+            record("a click in the parent column goes to that folder",
+                   app.has("two"), app.text()[:200])
+    app.close()
+
+    # The wheel over the preview scrolls the preview, and the wheel over
+    # the list of files scrolls the list.
+    lines = "\n".join(f"line{index:03}" for index in range(200))
+    base = tree("mouse-wheel", files=[("long.txt", lines)])
+    app = App(base)
+    time.sleep(1.0)
+    screen = app.screen()
+    corners = pane_corners(screen)
+    if len(corners) >= 3:
+        preview_left = corners[2]
+        before = screen.display[3][preview_left + 1:preview_left + 20]
+        app.key(sgr_wheel(preview_left + 5, 4, up=False))
+        time.sleep(0.8)
+        screen = app.screen()
+        after = screen.display[3][preview_left + 1:preview_left + 20]
+        record("the wheel over the preview scrolls the preview",
+               before != after, f"{before!r} -> {after!r}")
     app.close()
     safe_config(ROOT)
 

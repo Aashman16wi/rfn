@@ -21,6 +21,9 @@ crates.io and there are no prebuilt binaries — build it from source.
 ## Features
 
 - Three columns: parent directory, current directory, preview.
+- The mouse works: a click picks a file, a double click opens it, a click
+  on a folder in the left column goes to that folder, and the wheel scrolls
+  the list or the preview, whichever is under the pointer.
 - Vim-style navigation and a fuzzy search filter.
 - Search inside the files themselves (`f`), done by ripgrep: the places where
   the text was found are listed, and `Enter` opens the file at that line.
@@ -217,7 +220,18 @@ sort = ["s"]
 | `Q` | Transfer queue (see below) |
 | `Ctrl+t` | Change theme without restarting |
 
-Mouse wheel scrolls and left click selects.
+The mouse works like this:
+
+| What | What happens |
+|------|--------------|
+| Click on a file | Picks the file |
+| Double click on a file | Opens it, the same way `l` does — with your own program if you set one |
+| Double click on a folder | Goes into it |
+| Click on a folder in the left column | Goes to that folder |
+| Wheel over the file list | Scrolls the list |
+| Wheel over the preview | Scrolls the preview, the same way `J` and `K` do |
+
+A double click is two clicks on the same row less than 400 ms apart.
 
 ### Searching
 
@@ -322,8 +336,8 @@ spacing and the order of the sections are left alone.
 - The search inside the files needs ripgrep. Without it rfn says so; there is
   no built-in replacement. The search does not look inside binary files, and
   it follows `.gitignore` like ripgrep does.
-- The mouse can scroll and select. There is no double click and the parent
-  column cannot be clicked.
+- The mouse has no right click and no drag. A file is picked with one click
+  and opened with two.
 - Renaming or creating a file never overwrites an existing one: rfn refuses
   and tells you, instead of replacing the old file.
 - The UI is designed for terminals at least 100 columns wide; narrower

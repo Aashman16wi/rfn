@@ -18,7 +18,7 @@ pub fn render(
     colors: &ColorConfig,
     scroll: usize,
     zoom: f32,
-) {
+) -> Rect {
     let block = Block::default()
         .title(Line::from(Span::styled(
             " Preview ",
@@ -46,7 +46,7 @@ pub fn render(
                 Resize::Fit(None)
             };
             frame.render_stateful_widget(StatefulImage::new().resize(resize), inner, protocol);
-            return;
+            return inner;
         }
     }
 
@@ -87,4 +87,5 @@ pub fn render(
         .style(Style::default().bg(parse_color(&colors.bg)));
 
     frame.render_widget(paragraph, inner);
+    inner
 }

@@ -149,6 +149,21 @@ pub struct App {
     parent_entries: Vec<FileEntry>,
     list_state: ratatui::widgets::ListState,
     list_inner: ratatui::layout::Rect,
+    /// The place inside the parent column where the files are shown.
+    parent_inner: ratatui::layout::Rect,
+    /// The first file of the parent column that is on the screen.
+    ///
+    /// The parent column is a window of its own, so a click has to be
+    /// counted from the place where the window starts.
+    parent_offset: usize,
+    /// The place inside the preview where the text is shown.
+    preview_inner: ratatui::layout::Rect,
+    /// The row of the last click, the folder it was in and the time of it.
+    ///
+    /// Two clicks on the same row in the same folder in a short time are a
+    /// double click. The folder is part of it, so a click in one folder and
+    /// a click in another one are never a double click.
+    last_click: Option<(PathBuf, usize, std::time::Instant)>,
     tabs: Vec<TabState>,
     active_tab: usize,
     bookmarks: Vec<PathBuf>,
@@ -275,6 +290,10 @@ impl App {
             parent_entries: Vec::new(),
             list_state: ratatui::widgets::ListState::default(),
             list_inner: ratatui::layout::Rect::default(),
+            parent_inner: ratatui::layout::Rect::default(),
+            parent_offset: 0,
+            preview_inner: ratatui::layout::Rect::default(),
+            last_click: None,
             tabs: Vec::new(),
             active_tab: 0,
             bookmarks: Vec::new(),
@@ -1222,6 +1241,11 @@ impl App {
         );
 
         // Parent column (Miller style)
+        // The place of the column is forgotten first: when the window
+        // becomes too narrow the column is not drawn, and a click must not
+        // land on a column that is not there.
+        self.parent_inner = ratatui::layout::Rect::default();
+        self.parent_offset = 0;
         if let Some(parent_area) = areas.parent {
             let current_name = self
                 .current_path
@@ -1233,7 +1257,7 @@ impl App {
                 .parent()
                 .map(dir_title)
                 .unwrap_or_else(|| "/".to_string());
-            crate::ui::file_list::render_parent(
+            let (inner, offset) = crate::ui::file_list::render_parent(
                 frame,
                 parent_area,
                 &self.parent_entries,
@@ -1242,6 +1266,8 @@ impl App {
                 self.config.ui.show_icons,
                 &parent_title,
             );
+            self.parent_inner = inner;
+            self.parent_offset = offset;
         }
 
         // File list
@@ -1276,6 +1302,7 @@ impl App {
         }
 
         // Preview
+        self.preview_inner = ratatui::layout::Rect::default();
         if let Some(preview_area) = areas.preview {
             // The places where the text was found take the place of the
             // preview, so the preview is not drawn at all.
@@ -1305,7 +1332,7 @@ impl App {
                 self.preview_protocol.as_mut()
             };
 
-            crate::ui::preview::render(
+            self.preview_inner = crate::ui::preview::render(
                 frame,
                 preview_area,
                 content,
@@ -1321,7 +1348,8 @@ impl App {
         // preview, so the list of files stays where it is.
         if let Some(results) = self.content_search.as_ref() {
             let area = areas.preview.unwrap_or(areas.current);
-            crate::ui::content_search::render(frame, area, results, colors);
+            self.preview_inner =
+                crate::ui::content_search::render(frame, area, results, colors);
         }
 
         // Transient error notice above the status bar.
@@ -1590,34 +1618,108 @@ impl App {
 
         match mouse.kind {
             MouseEventKind::Down(MouseButton::Left) => {
-                let inner = self.list_inner;
-                let inside = mouse.row >= inner.y
-                    && mouse.row < inner.y + inner.height
-                    && mouse.column >= inner.x
-                    && mouse.column < inner.x + inner.width;
+                // The parent column on the left holds the folders that are
+                // next to the one that is open. A click on a folder there
+                // goes to that folder.
+                if inside(self.parent_inner, mouse.row, mouse.column) {
+                    self.click_parent(mouse.row);
+                    return Ok(());
+                }
 
-                if inside {
+                let inner = self.list_inner;
+                if inside(inner, mouse.row, mouse.column) {
                     let index = self.list_state.offset() + (mouse.row - inner.y) as usize;
                     if index < self.display.len() {
+                        // Two clicks on the same row in a short time are a
+                        // double click. It opens the file or goes into the
+                        // folder, the same way the key does.
+                        let now = std::time::Instant::now();
+                        let double = is_double_click(
+                            self.last_click.as_ref(),
+                            &self.current_path,
+                            index,
+                            now,
+                        );
+                        self.last_click =
+                            Some((self.current_path.clone(), index, now));
+
                         self.list_state.select(Some(index));
                         if self.mode == AppMode::Visual {
                             self.mark_current();
                         }
                         self.request_preview();
+
+                        if double {
+                            // The same door as the key: the program of the
+                            // user opens the file, not the desktop.
+                            self.enter().await?;
+                        }
                     }
                 }
             }
             MouseEventKind::ScrollUp => {
-                previous(&mut self.list_state, self.display.len());
-                self.request_preview();
+                self.scroll_with_wheel(mouse.row, mouse.column, -1);
             }
             MouseEventKind::ScrollDown => {
-                next(&mut self.list_state, self.display.len());
-                self.request_preview();
+                self.scroll_with_wheel(mouse.row, mouse.column, 1);
             }
             _ => {}
         }
         Ok(())
+    }
+
+    /// Go to the folder that was clicked in the parent column.
+    ///
+    /// The parent column is a window of its own, so the row has to be
+    /// counted from the place where the window starts.
+    fn click_parent(&mut self, row: u16) {
+        let index = self.parent_offset + (row - self.parent_inner.y) as usize;
+        let Some(entry) = self.parent_entries.get(index) else {
+            return;
+        };
+        // Only a folder can be entered. A file in the parent column has
+        // nothing to go to.
+        if !entry.is_dir() {
+            return;
+        }
+        let path = entry.path.clone();
+        self.clear_marks();
+        self.current_path = path;
+        self.search_query.clear();
+        self.clear_listing();
+        self.refresh();
+    }
+
+    /// Scroll with the wheel.
+    ///
+    /// Over the preview the wheel scrolls the preview, the same way `J`
+    /// and `K` do. Over the list of places that were found it moves
+    /// through them. Everywhere else it scrolls the list of files.
+    fn scroll_with_wheel(&mut self, row: u16, column: u16, direction: i8) {
+        if !inside(self.preview_inner, row, column) {
+            if direction < 0 {
+                previous(&mut self.list_state, self.display.len());
+            } else {
+                next(&mut self.list_state, self.display.len());
+            }
+            self.request_preview();
+            return;
+        }
+
+        // The places that were found have the place of the preview, so the
+        // wheel moves through them.
+        if self.content_search.is_some() {
+            if let Some(results) = self.content_search.as_mut() {
+                results.move_by(direction as isize);
+            }
+            return;
+        }
+
+        if direction < 0 {
+            self.preview_scroll = self.preview_scroll.saturating_sub(5);
+        } else {
+            self.preview_scroll += 5;
+        }
     }
 
     async fn handle_normal(&mut self, key: crossterm::event::KeyEvent) -> Result<()> {
@@ -3424,6 +3526,42 @@ fn page_size() -> usize {
         .max(1)
 }
 
+/// Two clicks in this time on the same row are a double click.
+///
+/// The time is short enough that two slow clicks are two clicks, and long
+/// enough that a click and later another click are two clicks.
+const DOUBLE_CLICK_TIME: Duration = Duration::from_millis(400);
+
+/// Is the pointer inside this place on the screen?
+fn inside(area: ratatui::layout::Rect, row: u16, column: u16) -> bool {
+    row >= area.y
+        && row < area.y + area.height
+        && column >= area.x
+        && column < area.x + area.width
+}
+
+/// Is this click the second half of a double click?
+///
+/// Two clicks are a double click when they are on the same row, in the
+/// same folder, and less than `DOUBLE_CLICK_TIME` apart. The folder is
+/// part of it, so a click in one folder and a click in another one are
+/// never a double click.
+fn is_double_click(
+    last: Option<&(PathBuf, usize, std::time::Instant)>,
+    folder: &Path,
+    row: usize,
+    now: std::time::Instant,
+) -> bool {
+    match last {
+        Some((old_folder, old_row, when)) => {
+            old_folder == folder
+                && *old_row == row
+                && now.duration_since(*when) < DOUBLE_CLICK_TIME
+        }
+        None => false,
+    }
+}
+
 /// The time a file was changed the last time.
 ///
 /// A link is followed, so the time of the file behind the link is the one
@@ -3629,5 +3767,76 @@ async fn move_over(item: &QueueItem) -> std::result::Result<(), String> {
                     .map_err(|error| format!("copied but could not remove source: {error}"))
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pointer_inside_the_place_is_inside_it() {
+        let area = ratatui::layout::Rect::new(10, 5, 20, 8);
+        assert!(inside(area, 5, 10));
+        assert!(inside(area, 12, 29));
+    }
+
+    #[test]
+    fn a_pointer_outside_the_place_is_outside_it() {
+        let area = ratatui::layout::Rect::new(10, 5, 20, 8);
+        // Above, below, left and right.
+        assert!(!inside(area, 4, 15));
+        assert!(!inside(area, 13, 15));
+        assert!(!inside(area, 6, 9));
+        assert!(!inside(area, 6, 30));
+    }
+
+    #[test]
+    fn an_empty_place_is_nowhere() {
+        let area = ratatui::layout::Rect::default();
+        assert!(!inside(area, 0, 0));
+        assert!(!inside(area, 5, 5));
+    }
+
+    #[test]
+    fn two_quick_clicks_on_the_same_row_are_a_double_click() {
+        let now = std::time::Instant::now();
+        let folder = PathBuf::from("/tmp");
+        let earlier = now - Duration::from_millis(100);
+        let last = Some((folder.clone(), 3usize, earlier));
+        assert!(is_double_click(last.as_ref(), &folder, 3, now));
+    }
+
+    #[test]
+    fn two_slow_clicks_are_not_a_double_click() {
+        let now = std::time::Instant::now();
+        let folder = PathBuf::from("/tmp");
+        let earlier = now - Duration::from_millis(900);
+        let last = Some((folder.clone(), 3usize, earlier));
+        assert!(!is_double_click(last.as_ref(), &folder, 3, now));
+    }
+
+    #[test]
+    fn two_clicks_on_different_rows_are_not_a_double_click() {
+        let now = std::time::Instant::now();
+        let folder = PathBuf::from("/tmp");
+        let earlier = now - Duration::from_millis(100);
+        let last = Some((folder.clone(), 3usize, earlier));
+        assert!(!is_double_click(last.as_ref(), &folder, 4, now));
+    }
+
+    #[test]
+    fn two_clicks_in_different_folders_are_not_a_double_click() {
+        let now = std::time::Instant::now();
+        let folder = PathBuf::from("/tmp");
+        let earlier = now - Duration::from_millis(100);
+        let last = Some((folder.clone(), 3usize, earlier));
+        assert!(!is_double_click(last.as_ref(), Path::new("/other"), 3, now));
+    }
+
+    #[test]
+    fn the_first_click_is_never_a_double_click() {
+        let now = std::time::Instant::now();
+        assert!(!is_double_click(None, Path::new("/tmp"), 3, now));
     }
 }

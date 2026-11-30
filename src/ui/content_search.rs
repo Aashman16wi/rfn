@@ -13,7 +13,7 @@ use ratatui::{
 ///
 /// The pane is the preview pane, so the list of files stays where it is
 /// and the user can see both at the same time.
-pub fn render(frame: &mut Frame, area: Rect, results: &Results, colors: &ColorConfig) {
+pub fn render(frame: &mut Frame, area: Rect, results: &Results, colors: &ColorConfig) -> Rect {
     let bg = parse_color(&colors.bg);
     let fg = parse_color(&colors.fg);
     let muted = parse_color(&colors.muted);
@@ -44,7 +44,7 @@ pub fn render(frame: &mut Frame, area: Rect, results: &Results, colors: &ColorCo
     let inner = block.inner(area);
     frame.render_widget(block, area);
     if inner.height == 0 || inner.width == 0 {
-        return;
+        return inner;
     }
 
     let height = inner.height as usize;
@@ -111,4 +111,5 @@ pub fn render(frame: &mut Frame, area: Rect, results: &Results, colors: &ColorCo
 
     let paragraph = Paragraph::new(lines).style(Style::default().bg(bg));
     frame.render_widget(paragraph, inner);
+    inner
 }

@@ -126,7 +126,7 @@ pub fn render_parent(
     colors: &ColorConfig,
     show_icons: bool,
     title: &str,
-) {
+) -> (Rect, usize) {
     let block = pane_block(title, colors);
     let inner = block.inner(area);
 
@@ -193,7 +193,9 @@ pub fn render_parent(
 
     frame.render_stateful_widget(list, area, &mut window_state);
 
-    let _ = inner;
+    // The place where the list is scrolled to is given back, so the mouse
+    // knows which entry belongs to the row that was clicked.
+    (inner, first)
 }
 
 fn row_style(
