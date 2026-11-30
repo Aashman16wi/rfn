@@ -212,6 +212,52 @@ def main():
     record("escape clears the search", app.has("beta.txt"))
     app.close()
 
+    # ------------------------------------------------------ fuzzy search
+    # The letters do not have to be next to each other, they only have to
+    # be in the same order.
+    base = tree("fuzzy", files=[("config.toml", "c"), ("readme.md", "r"),
+                                ("src/app.rs", "s"), ("notes.txt", "n")])
+    app = App(base)
+    app.key(b"/")
+    app.key(b"cfg")
+    time.sleep(0.4)
+    record("fuzzy search finds letters that are not next to each other",
+           app.has("config.toml") and not app.has("readme.md"),
+           app.pane())
+
+    # Enter leaves the search box, the list stays filtered.
+    app.key(b"\r")
+    time.sleep(0.4)
+    record("the status bar says the list is sorted by the match",
+           "find" in app.status(), app.status())
+
+    app.key(b"/")
+    app.key(b"cfigx")
+    time.sleep(0.4)
+    record("a query that does not fit shows nothing",
+           not app.has("config.toml"), app.pane())
+    app.key(b"\x1b")
+    time.sleep(0.4)
+    record("escape brings every file back", app.has("readme.md") and app.has("config.toml"))
+    app.close()
+
+    # ----------------------------------------------------------- the tabs
+    # A tab has to keep its files, even when the folder was still loading.
+    base = tree("tabs", files=[("one/first.txt", "1"), ("two/second.txt", "2")],
+                dirs=["one", "two"])
+    app = App(f"{base}/one")
+    record("the first tab shows its files", app.has("first.txt"))
+    app.key(b"t")
+    time.sleep(0.3)
+    app.key(b"l")
+    time.sleep(0.7)
+    record("the new tab is in another folder", app.has("second.txt") or app.has("one"))
+    app.key(b"\x1b[Z")   # Shift+Tab, back to the first tab
+    time.sleep(0.7)
+    record("going back shows the files of the first tab again",
+           app.has("first.txt"), app.pane())
+    app.close()
+
     # --------------------------------------------------- visual mode + yank
     base = tree("visual", files=[("v1.txt", "1"), ("v2.txt", "2"), ("v3.txt", "3")])
     app = App(base)

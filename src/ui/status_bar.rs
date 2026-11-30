@@ -137,6 +137,14 @@ pub fn render(
     };
     let arrow = if reverse_sort { "↑" } else { "↓" };
 
+    // While the user is searching, the files are ordered by how well they
+    // match and not by the sort the user chose. The bar has to say so.
+    let sort_label = if search_query.trim().is_empty() {
+        format!(" {sort}{arrow} ")
+    } else {
+        " find ".to_string()
+    };
+
     let mut right: Vec<Span> = Vec::new();
 
     // How much room is left on the disk of this folder.
@@ -167,7 +175,7 @@ pub fn render(
         right.push(Span::raw(" "));
     }
     right.push(Span::styled(
-        format!(" {sort}{arrow} "),
+        sort_label,
         Style::default()
             .bg(parse_color(&colors.border))
             .fg(accent),
