@@ -362,6 +362,7 @@ impl App {
 
     pub async fn run(&mut self, terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> Result<()> {
         let mut tick_interval = interval(Duration::from_secs(2));
+
         terminal.draw(|f| self.render(f))?;
 
         loop {
@@ -445,7 +446,17 @@ impl App {
                 }
             }
 
-            if !crossterm::event::poll(Duration::from_millis(50))? {
+            // While something is on its way, the waiting is short, so the
+            // result is used at once and not up to 50 ms later.
+            let wait = if self.loading {
+                Duration::from_millis(2)
+            } else if self.queue_running {
+                Duration::from_millis(5)
+            } else {
+                Duration::from_millis(50)
+            };
+
+            if !crossterm::event::poll(wait)? {
                 return Ok(None);
             }
             let event = crossterm::event::read()?;
