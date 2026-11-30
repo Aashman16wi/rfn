@@ -18,6 +18,7 @@ pub fn render(
     frame: &mut Frame,
     area: Rect,
     entries: &[FileEntry],
+    display: Option<&[usize]>,
     state: &mut ListState,
     colors: &ColorConfig,
     show_icons: bool,
@@ -43,17 +44,25 @@ pub fn render(
         return inner;
     }
 
+    // How many rows there are, and which file belongs to a row.
+    let count = display.map_or(entries.len(), |list| list.len());
+    let entry_at = |row: usize| -> &FileEntry {
+        match display {
+            Some(list) => &entries[list[row]],
+            None => &entries[row],
+        }
+    };
+
     // Only the rows that are on the screen are made. A folder with 50 000
     // files costs the same as a folder with 40.
-    let (first, last) = visible_rows(state, entries.len(), inner.height as usize);
+    let (first, last) = visible_rows(state, count, inner.height as usize);
 
-    let items: Vec<ListItem> = entries[first..last]
-        .iter()
-        .enumerate()
-        .map(|(index, entry)| {
-            let selected = state.selected() == Some(first + index);
+    let items: Vec<ListItem> = (first..last)
+        .map(|row| {
+            let entry = entry_at(row);
+            let selected = state.selected() == Some(row);
             let is_marked = marked.contains(&entry.path);
-            row(
+            row_style(
                 entry,
                 inner.width,
                 colors,
@@ -187,7 +196,7 @@ pub fn render_parent(
     let _ = inner;
 }
 
-fn row(
+fn row_style(
     entry: &FileEntry,
     width: u16,
     colors: &ColorConfig,
