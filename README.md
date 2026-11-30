@@ -21,13 +21,12 @@ crates.io and there are no prebuilt binaries — build it from source.
 ## Features
 
 - Three columns: parent directory, current directory, preview.
-- Vim-style navigation and a search filter.
+- Vim-style navigation and a fuzzy search filter.
 - Preview pane:
   - text and source files (200 lines, only the first 64 KB are read)
   - images (PNG/JPEG/GIF/WebP/… through the terminal's graphics protocol)
-  - SVG, PDF first page and video frames (rendered to a PNG thumbnail)
+  - SVG and PDF first page (rendered to a PNG thumbnail)
   - PDF text extraction when a thumbnail cannot be made
-  - audio/video metadata via `ffprobe`
   - archive contents for zip, tar, tar.gz, tar.xz, tar.bz2 and tar.zst
 - Previews are made in the background, so a big picture or a slow file never
   freezes the window.
@@ -69,7 +68,6 @@ Optional tools, used when present:
 |------|----------|
 | `rsvg-convert` | SVG thumbnails |
 | `pdftoppm`, `pdftotext` | PDF thumbnails and text |
-| `ffmpeg`, `ffprobe` | video thumbnails and media metadata |
 
 Image previews use the Kitty, iTerm2 or Sixel protocol, depending on
 `preview.image_backend`. On terminals without any of those, rfn falls back to

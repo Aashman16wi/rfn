@@ -63,19 +63,6 @@ pub async fn generate_preview(
         return Ok(read_archive_preview(&entry.path).await);
     }
 
-    if is_video(&ext, mime) {
-        if show_images {
-            if let Some(thumb) = make_thumbnail(&entry.path, ThumbKind::Video).await {
-                return Ok(PreviewContent::image(thumb));
-            }
-        }
-        return Ok(read_media_preview(&entry.path, true).await);
-    }
-
-    if is_audio(&ext, mime) {
-        return Ok(read_media_preview(&entry.path, false).await);
-    }
-
     if is_text(mime, &ext) {
         return read_text_preview(&entry.path).await;
     }
@@ -116,23 +103,6 @@ fn is_archive(name: &str, ext: &str, mime: &str) -> bool {
         || mime.contains("zip")
         || mime.contains("gzip")
         || mime.contains("x-tar")
-}
-
-fn is_video(ext: &str, mime: &str) -> bool {
-    mime.starts_with("video/")
-        || matches!(
-            ext,
-            "mp4" | "mkv" | "webm" | "mov" | "avi" | "wmv" | "flv" | "m4v" | "mpg" | "mpeg"
-                | "3gp" | "ogv"
-        )
-}
-
-fn is_audio(ext: &str, mime: &str) -> bool {
-    mime.starts_with("audio/")
-        || matches!(
-            ext,
-            "mp3" | "flac" | "wav" | "ogg" | "m4a" | "aac" | "opus" | "wma" | "aiff" | "ape"
-        )
 }
 
 fn is_text(mime: &str, ext: &str) -> bool {
@@ -458,142 +428,6 @@ fn list_tar<R: std::io::Read>(reader: R) -> String {
     }
 }
 
-async fn read_media_preview(path: &Path, video: bool) -> PreviewContent {
-    let path = path.to_path_buf();
-    let result = tokio::task::spawn_blocking(move || {
-        let output = Command::new("ffprobe")
-            .args([
-                "-v",
-                "quiet",
-                "-print_format",
-                "json",
-                "-show_format",
-                "-show_streams",
-            ])
-            .arg(&path)
-            .output();
-
-        let out = match output {
-            Ok(o) if o.status.success() => o,
-            _ => {
-                return format!(
-                    "{}: {}\n\n[ffprobe not available or failed]",
-                    if video { "Video" } else { "Audio" },
-                    path.display()
-                );
-            }
-        };
-
-        let json: serde_json::Value = match serde_json::from_slice(&out.stdout) {
-            Ok(j) => j,
-            Err(e) => return format!("[cannot parse ffprobe output: {e}]"),
-        };
-
-        let mut info = String::new();
-        let format = json.get("format");
-
-        if let Some(duration) = format
-            .and_then(|f| f.get("duration"))
-            .and_then(|v| v.as_str())
-            .and_then(|s| s.parse::<f64>().ok())
-        {
-            info.push_str(&format!("Duration   {}\n", format_duration(duration)));
-        }
-        if let Some(bitrate) = format
-            .and_then(|f| f.get("bit_rate"))
-            .and_then(|v| v.as_str())
-            .and_then(|s| s.parse::<u64>().ok())
-        {
-            info.push_str(&format!("Bitrate    {} kbps\n", bitrate / 1000));
-        }
-        if let Some(format_name) = format
-            .and_then(|f| f.get("format_long_name"))
-            .and_then(|v| v.as_str())
-        {
-            info.push_str(&format!("Format     {format_name}\n"));
-        }
-
-        if let Some(streams) = json.get("streams").and_then(|v| v.as_array()) {
-            for stream in streams {
-                match stream.get("codec_type").and_then(|v| v.as_str()) {
-                    Some("video") => {
-                        if let Some(codec) = stream.get("codec_name").and_then(|v| v.as_str()) {
-                            info.push_str(&format!("Video      {codec}\n"));
-                        }
-                        if let (Some(w), Some(h)) = (
-                            stream.get("width").and_then(|v| v.as_u64()),
-                            stream.get("height").and_then(|v| v.as_u64()),
-                        ) {
-                            info.push_str(&format!("Resolution {w}x{h}\n"));
-                        }
-                        if let Some(fps) = stream.get("r_frame_rate").and_then(|v| v.as_str()) {
-                            info.push_str(&format!("Frame rate {fps}\n"));
-                        }
-                    }
-                    Some("audio") => {
-                        if let Some(codec) = stream.get("codec_name").and_then(|v| v.as_str()) {
-                            info.push_str(&format!("Audio      {codec}\n"));
-                        }
-                        if let Some(rate) = stream.get("sample_rate").and_then(|v| v.as_str()) {
-                            info.push_str(&format!("Sample rate {rate} Hz\n"));
-                        }
-                        if let Some(channels) = stream.get("channels").and_then(|v| v.as_u64()) {
-                            info.push_str(&format!("Channels   {channels}\n"));
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
-
-        if let Some(tags) = format
-            .and_then(|f| f.get("tags"))
-            .and_then(|v| v.as_object())
-        {
-            let interesting = ["title", "artist", "album", "genre", "date"];
-            let mut printed_header = false;
-            for key in interesting {
-                if let Some(value) = tags.get(key).and_then(|v| v.as_str()) {
-                    if !printed_header {
-                        info.push_str("\nTags\n");
-                        printed_header = true;
-                    }
-                    info.push_str(&format!("{:<10} {value}\n", capitalize(key)));
-                }
-            }
-        }
-
-        if info.trim().is_empty() {
-            info = "[no metadata found]".to_string();
-        }
-
-        info
-    })
-    .await;
-
-    PreviewContent::text(result.unwrap_or_else(|_| "[preview unavailable]".to_string()))
-}
-
-fn format_duration(secs: f64) -> String {
-    let total = secs.round() as u64;
-    let h = total / 3600;
-    let m = (total % 3600) / 60;
-    let s = total % 60;
-    if h > 0 {
-        format!("{h}:{m:02}:{s:02}")
-    } else {
-        format!("{m}:{s:02}")
-    }
-}
-
-fn capitalize(s: &str) -> String {
-    let mut chars = s.chars();
-    match chars.next() {
-        Some(c) => c.to_uppercase().collect::<String>() + chars.as_str(),
-        None => String::new(),
-    }
-}
-
 fn format_size(size: u64) -> String {
     const UNITS: &[&str] = &["B", "K", "M", "G", "T"];
     let mut value = size as f64;
@@ -613,7 +447,6 @@ fn format_size(size: u64) -> String {
 enum ThumbKind {
     Svg,
     Pdf,
-    Video,
 }
 
 async fn make_thumbnail(path: &Path, kind: ThumbKind) -> Option<PathBuf> {
@@ -635,7 +468,6 @@ fn thumb_target(path: &Path, kind: ThumbKind) -> PathBuf {
     let prefix = match kind {
         ThumbKind::Svg => "svg",
         ThumbKind::Pdf => "pdf",
-        ThumbKind::Video => "video",
     };
     preview_cache_dir().join(format!("{prefix}-{:016x}.png", hasher.finish()))
 }
@@ -670,12 +502,6 @@ fn build_thumbnail(path: &Path, kind: ThumbKind) -> Result<PathBuf> {
             .arg(path)
             .arg(out.with_extension(""))
             .status()?,
-        ThumbKind::Video => Command::new("ffmpeg")
-            .args(["-y", "-loglevel", "error", "-ss", "1", "-i"])
-            .arg(path)
-            .args(["-frames:v", "1", "-vf", "scale=1200:-2"])
-            .arg(&out)
-            .status()?,
     };
 
     if !status.success() || !out.exists() {
@@ -684,7 +510,7 @@ fn build_thumbnail(path: &Path, kind: ThumbKind) -> Result<PathBuf> {
     Ok(out)
 }
 
-/// Temporary directory for generated previews (PDF pages, video frames, SVG).
+/// Temporary directory for generated previews (PDF pages, SVG).
 pub fn preview_cache_dir() -> PathBuf {
     let dir = std::env::temp_dir().join("rfn-previews");
     let _ = std::fs::create_dir_all(&dir);
