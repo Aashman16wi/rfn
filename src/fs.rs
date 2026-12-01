@@ -14,7 +14,9 @@ pub async fn read_dir(path: &Path, show_hidden: bool) -> Result<Vec<FileEntry>> 
     task::spawn_blocking(move || {
         let mut entries = Vec::new();
 
-        for entry in fs::read_dir(&path).with_context(|| format!("Failed to read dir: {}", path.display()))? {
+        for entry in fs::read_dir(&path)
+            .with_context(|| format!("Failed to read dir: {}", path.display()))?
+        {
             let entry = entry?;
             let file_name = entry.file_name();
             let name = file_name.to_string_lossy().to_string();
@@ -72,7 +74,12 @@ pub async fn read_dir(path: &Path, show_hidden: bool) -> Result<Vec<FileEntry>> 
     .await?
 }
 
-pub fn sort_entries(entries: &mut [FileEntry], sort_by: crate::config::SortBy, dirs_first: bool, reverse: bool) {
+pub fn sort_entries(
+    entries: &mut [FileEntry],
+    sort_by: crate::config::SortBy,
+    dirs_first: bool,
+    reverse: bool,
+) {
     entries.sort_by(|a, b| {
         let dir_cmp = if dirs_first {
             b.is_dir().cmp(&a.is_dir())
@@ -88,17 +95,14 @@ pub fn sort_entries(entries: &mut [FileEntry], sort_by: crate::config::SortBy, d
             crate::config::SortBy::Name => natural_cmp(&a.name, &b.name),
             crate::config::SortBy::Size => a.size.cmp(&b.size),
             crate::config::SortBy::Modified => a.modified.cmp(&b.modified),
-            crate::config::SortBy::Extension => {
-                a.extension().unwrap_or("").cmp(&b.extension().unwrap_or(""))
-                    .then_with(|| natural_cmp(&a.name, &b.name))
-            }
+            crate::config::SortBy::Extension => a
+                .extension()
+                .unwrap_or("")
+                .cmp(&b.extension().unwrap_or(""))
+                .then_with(|| natural_cmp(&a.name, &b.name)),
         };
 
-        if reverse {
-            cmp.reverse()
-        } else {
-            cmp
-        }
+        if reverse { cmp.reverse() } else { cmp }
     });
 }
 
@@ -168,10 +172,7 @@ struct NameChars<'a> {
 impl<'a> NameChars<'a> {
     fn new(name: &'a str) -> Self {
         NameChars {
-            chars: name
-                .chars()
-                .map(lower_char as fn(char) -> char)
-                .peekable(),
+            chars: name.chars().map(lower_char as fn(char) -> char).peekable(),
         }
     }
 
@@ -189,7 +190,10 @@ impl<'a> NameChars<'a> {
     fn count_digits(&self) -> usize {
         let mut copy = self.clone();
         let mut count = 0;
-        while copy.peek().is_some_and(|character| character.is_ascii_digit()) {
+        while copy
+            .peek()
+            .is_some_and(|character| character.is_ascii_digit())
+        {
             copy.next();
             count += 1;
         }
@@ -317,7 +321,10 @@ pub async fn get_git_status(repo_path: &Path) -> Result<Vec<(PathBuf, crate::typ
     .await?
 }
 
-pub fn apply_git_status(entries: &mut [FileEntry], statuses: &[(PathBuf, crate::types::GitStatus)]) {
+pub fn apply_git_status(
+    entries: &mut [FileEntry],
+    statuses: &[(PathBuf, crate::types::GitStatus)],
+) {
     for (path, gs) in statuses {
         for entry in entries.iter_mut() {
             if &entry.path == path {

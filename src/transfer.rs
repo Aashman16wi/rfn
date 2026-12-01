@@ -143,9 +143,9 @@ async fn run_jobs(jobs: Vec<Job>, merge: bool) -> TransferResult {
                     }
                     // A file is in the way of a folder, so the file goes.
                     Some(_) => {
-                        remove_path(&dst)
-                            .await
-                            .map_err(|error| format!("cannot replace {}: {error}", dst.display()))?;
+                        remove_path(&dst).await.map_err(|error| {
+                            format!("cannot replace {}: {error}", dst.display())
+                        })?;
                         make_folder(&src, &dst).await?;
                     }
                     None => make_folder(&src, &dst).await?,
@@ -170,10 +170,7 @@ async fn run_jobs(jobs: Vec<Job>, merge: bool) -> TransferResult {
                 // thrown away, because a folder can hold a whole tree.
                 if let Ok(meta) = tokio::fs::symlink_metadata(&dst).await {
                     if meta.is_dir() {
-                        return Err(format!(
-                            "a folder is in the way of {}",
-                            dst.display()
-                        ));
+                        return Err(format!("a folder is in the way of {}", dst.display()));
                     }
                 }
                 copy_file(&src, &dst).await?;
@@ -181,9 +178,9 @@ async fn run_jobs(jobs: Vec<Job>, merge: bool) -> TransferResult {
             Job::Link { src, dst } => {
                 // A link takes the place of whatever is in the way.
                 if tokio::fs::symlink_metadata(&dst).await.is_ok() {
-                    remove_path(&dst).await.map_err(|error| {
-                        format!("cannot replace {}: {error}", dst.display())
-                    })?;
+                    remove_path(&dst)
+                        .await
+                        .map_err(|error| format!("cannot replace {}: {error}", dst.display()))?;
                 }
                 copy_link(&src, &dst).await?;
             }
@@ -288,7 +285,9 @@ mod tests {
         std::os::unix::fs::symlink("source.txt", &link).unwrap();
 
         let target = base.join("copy.txt");
-        copy_path(&link, &target).await.expect("the link can be copied");
+        copy_path(&link, &target)
+            .await
+            .expect("the link can be copied");
 
         let meta = std::fs::symlink_metadata(&target).unwrap();
         assert!(meta.file_type().is_symlink(), "the copy is still a link");
@@ -309,7 +308,9 @@ mod tests {
         std::os::unix::fs::symlink("folder", &link).unwrap();
 
         let target = base.join("copy");
-        copy_path(&link, &target).await.expect("the link can be copied");
+        copy_path(&link, &target)
+            .await
+            .expect("the link can be copied");
 
         let meta = std::fs::symlink_metadata(&target).unwrap();
         assert!(meta.file_type().is_symlink(), "the copy is still a link");
@@ -347,7 +348,9 @@ mod tests {
         std::fs::write(target.join("inner/old.txt"), "old").unwrap();
         std::fs::write(target.join("same.txt"), "from target").unwrap();
 
-        merge_dir(&source, &target).await.expect("the folders are merged");
+        merge_dir(&source, &target)
+            .await
+            .expect("the folders are merged");
 
         assert_eq!(
             std::fs::read_to_string(target.join("inner/old.txt")).unwrap(),
@@ -414,28 +417,19 @@ mod tests {
 
     #[test]
     fn a_folder_cannot_be_put_inside_itself() {
-        let error = check_transfer(
-            Path::new("/tmp/opencode/a"),
-            Path::new("/tmp/opencode/a/b"),
-        );
+        let error = check_transfer(Path::new("/tmp/opencode/a"), Path::new("/tmp/opencode/a/b"));
         assert!(error.is_err());
     }
 
     #[test]
     fn a_folder_cannot_be_put_over_its_own_parent() {
-        let error = check_transfer(
-            Path::new("/tmp/opencode/a/b"),
-            Path::new("/tmp/opencode/a"),
-        );
+        let error = check_transfer(Path::new("/tmp/opencode/a/b"), Path::new("/tmp/opencode/a"));
         assert!(error.is_err());
     }
 
     #[test]
     fn two_different_places_are_fine() {
-        let error = check_transfer(
-            Path::new("/tmp/opencode/a"),
-            Path::new("/tmp/opencode/b"),
-        );
+        let error = check_transfer(Path::new("/tmp/opencode/a"), Path::new("/tmp/opencode/b"));
         assert!(error.is_ok());
     }
 }

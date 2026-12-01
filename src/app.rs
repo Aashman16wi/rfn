@@ -4,22 +4,16 @@ use crate::keys::{Action, KeyMapper};
 use crate::preview::generate_preview;
 use crate::state::{QueueItem, QueueStatus, load_queue, save_queue};
 
-
 use crate::types::{AppMode, ClipboardOp, FileEntry, PreviewContent, PreviewType};
-use crate::ui::file_list::{
-    go_to_bottom, go_to_top, next, page_down, page_up, previous,
-};
+use crate::ui::file_list::{go_to_bottom, go_to_top, next, page_down, page_up, previous};
 use crate::ui::help::render as render_help;
 use anyhow::Result;
 use crossterm::event::{DisableMouseCapture, EnableMouseCapture, Event, KeyEventKind};
-use crossterm::terminal::{
-    disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen,
-};
 use crossterm::execute;
-use ratatui::{
-    backend::CrosstermBackend,
-    Terminal,
+use crossterm::terminal::{
+    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
+use ratatui::{Terminal, backend::CrosstermBackend};
 use ratatui_image::{
     picker::{Picker, ProtocolType},
     protocol::StatefulProtocol,
@@ -28,8 +22,8 @@ use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use tokio::time::interval;
 use tokio::sync::mpsc;
+use tokio::time::interval;
 
 /// Progress messages sent from the background queue worker back to the UI.
 #[derive(Debug)]
@@ -460,7 +454,10 @@ impl App {
         }
     }
 
-    pub async fn run(&mut self, terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> Result<()> {
+    pub async fn run(
+        &mut self,
+        terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
+    ) -> Result<()> {
         let mut tick_interval = interval(Duration::from_secs(2));
 
         terminal.draw(|f| self.render(f))?;
@@ -811,7 +808,9 @@ impl App {
             // The time of the folder is read after the list, so a change
             // that happens while the folder is read is noticed the next
             // time.
-            let mtime = std::fs::metadata(&path).and_then(|data| data.modified()).ok();
+            let mtime = std::fs::metadata(&path)
+                .and_then(|data| data.modified())
+                .ok();
 
             if tx
                 .send(LoadResult::Entries {
@@ -875,10 +874,14 @@ impl App {
                     return;
                 }
                 self.preview_content = content;
-                self.preview_protocol = image.map(|picture| self.picker.new_resize_protocol(picture));
+                self.preview_protocol =
+                    image.map(|picture| self.picker.new_resize_protocol(picture));
                 let _ = path;
             }
-            LoadResult::Search { generation, results } => {
+            LoadResult::Search {
+                generation,
+                results,
+            } => {
                 // A search that was started before another one is not put
                 // on the screen, the newer one is the answer.
                 if generation != self.search_generation {
@@ -1099,9 +1102,8 @@ impl App {
                 // in practice, but the place would not fit in the small
                 // half of the number, so the slow way is used.
                 let mut ordered = matches;
-                ordered.sort_by(|left, right| {
-                    right.0.cmp(&left.0).then_with(|| left.1.cmp(&right.1))
-                });
+                ordered
+                    .sort_by(|left, right| right.0.cmp(&left.0).then_with(|| left.1.cmp(&right.1)));
                 ordered.into_iter().map(|(_, index)| index).collect()
             } else {
                 let mut keys: Vec<u64> = matches
@@ -1260,7 +1262,8 @@ impl App {
 
         tokio::spawn(async move {
             let mut content =
-                match generate_preview(&entry, max_size, show_images, show_icons, start_line).await {
+                match generate_preview(&entry, max_size, show_images, show_icons, start_line).await
+                {
                     Ok(content) => content,
                     Err(_) => PreviewContent::none(),
                 };
@@ -1272,8 +1275,8 @@ impl App {
             if content.preview_type == PreviewType::Image {
                 if let Some(image_path) = content.image_path.clone() {
                     let decoded = tokio::task::spawn_blocking(move || {
-                        let reader = image::ImageReader::open(&image_path)?
-                            .with_guessed_format()?;
+                        let reader =
+                            image::ImageReader::open(&image_path)?.with_guessed_format()?;
                         let picture = reader.decode()?;
                         Ok::<_, anyhow::Error>(zoom_image(picture, zoom))
                     })
@@ -1286,7 +1289,8 @@ impl App {
                                 PreviewContent::text(format!("Cannot decode image\n\n{error}"));
                         }
                         Err(error) => {
-                            content = PreviewContent::text(format!("Cannot decode image\n\n{error}"));
+                            content =
+                                PreviewContent::text(format!("Cannot decode image\n\n{error}"));
                         }
                     }
                 }
@@ -1589,11 +1593,18 @@ impl App {
 
         if self.help_visible {
             let mut scroll = self.help_scroll;
-            render_help(frame, area, &self.config.keys, colors, scroll, |value, max| {
-                scroll = value;
-                self.help_scroll = value;
-                self.help_max_scroll = max;
-            });
+            render_help(
+                frame,
+                area,
+                &self.config.keys,
+                colors,
+                scroll,
+                |value, max| {
+                    scroll = value;
+                    self.help_scroll = value;
+                    self.help_max_scroll = max;
+                },
+            );
             return;
         }
 
@@ -1717,9 +1728,9 @@ impl App {
             if self.content_search.is_some() {
                 // Nothing to do here, the results are drawn below.
             } else {
-            // In the trash the file itself is gone, so show where it came from.
-            let trash_preview = if in_trash {
-                self.trash_list_state
+                // In the trash the file itself is gone, so show where it came from.
+                let trash_preview = if in_trash {
+                    self.trash_list_state
                     .selected()
                     .and_then(|index| self.trash_entries.get(index))
                     .map(|entry| {
@@ -1729,26 +1740,26 @@ impl App {
                             entry.path.display()
                         ))
                     })
-            } else {
-                None
-            };
+                } else {
+                    None
+                };
 
-            let content = trash_preview.as_ref().unwrap_or(&self.preview_content);
-            let protocol = if in_trash {
-                None
-            } else {
-                self.preview_protocol.as_mut()
-            };
+                let content = trash_preview.as_ref().unwrap_or(&self.preview_content);
+                let protocol = if in_trash {
+                    None
+                } else {
+                    self.preview_protocol.as_mut()
+                };
 
-            self.preview_inner = crate::ui::preview::render(
-                frame,
-                preview_area,
-                content,
-                protocol,
-                colors,
-                self.preview_scroll,
-                self.preview_zoom,
-            );
+                self.preview_inner = crate::ui::preview::render(
+                    frame,
+                    preview_area,
+                    content,
+                    protocol,
+                    colors,
+                    self.preview_scroll,
+                    self.preview_zoom,
+                );
             }
         }
 
@@ -1756,8 +1767,7 @@ impl App {
         // preview, so the list of files stays where it is.
         if let Some(results) = self.content_search.as_ref() {
             let area = areas.preview.unwrap_or(areas.current);
-            self.preview_inner =
-                crate::ui::content_search::render(frame, area, results, colors);
+            self.preview_inner = crate::ui::content_search::render(frame, area, results, colors);
         }
 
         // Transient error notice above the status bar.
@@ -1780,8 +1790,7 @@ impl App {
                     ),
                 ))
                 .style(
-                    ratatui::style::Style::default()
-                        .bg(ratatui::style::Color::Rgb(247, 118, 142)),
+                    ratatui::style::Style::default().bg(ratatui::style::Color::Rgb(247, 118, 142)),
                 ),
                 notice_area,
             );
@@ -1790,7 +1799,10 @@ impl App {
         // Status bar
         let status_area = areas.status;
         let selected_entry = match self.mode {
-            AppMode::TrashBrowser => self.trash_list_state.selected().and_then(|i| self.trash_entries.get(i)),
+            AppMode::TrashBrowser => self
+                .trash_list_state
+                .selected()
+                .and_then(|i| self.trash_entries.get(i)),
             _ => self.selected_entry(),
         };
         crate::ui::status_bar::render(
@@ -2010,7 +2022,7 @@ impl App {
     }
 
     async fn handle_mouse(&mut self, mouse: crossterm::event::MouseEvent) -> Result<()> {
-        use crossterm::event::{MouseEventKind, MouseButton};
+        use crossterm::event::{MouseButton, MouseEventKind};
 
         // The trash browser has its own list, so clicks and scrolling have to
         // work on that list instead of the current directory.
@@ -2064,8 +2076,7 @@ impl App {
                             index,
                             now,
                         );
-                        self.last_click =
-                            Some((self.current_path.clone(), index, now));
+                        self.last_click = Some((self.current_path.clone(), index, now));
 
                         self.list_state.select(Some(index));
                         if self.mode == AppMode::Visual {
@@ -2552,7 +2563,10 @@ impl App {
 
         tokio::spawn(async move {
             let results = crate::content_search::search(&root, &query, show_hidden).await;
-            let _ = tx.send(LoadResult::Search { generation, results });
+            let _ = tx.send(LoadResult::Search {
+                generation,
+                results,
+            });
         });
     }
 
@@ -2701,10 +2715,7 @@ impl App {
         Ok(())
     }
 
-    async fn handle_confirm_overwrite(
-        &mut self,
-        key: crossterm::event::KeyEvent,
-    ) -> Result<()> {
+    async fn handle_confirm_overwrite(&mut self, key: crossterm::event::KeyEvent) -> Result<()> {
         match key.code {
             crossterm::event::KeyCode::Char('y') | crossterm::event::KeyCode::Char('Y') => {
                 self.mode = AppMode::Normal;
@@ -2847,8 +2858,7 @@ impl App {
         let command = self.terminal_open_command();
         let mut words = command.split_whitespace();
         let program = words.next().unwrap_or("vi").to_string();
-        let mut args: Vec<std::ffi::OsString> =
-            words.map(std::ffi::OsString::from).collect();
+        let mut args: Vec<std::ffi::OsString> = words.map(std::ffi::OsString::from).collect();
         args.push(path.as_os_str().to_os_string());
         self.run_in_terminal(terminal, std::ffi::OsStr::new(&program), &args)
             .await
@@ -2925,7 +2935,7 @@ impl App {
 
     fn start_rename(&mut self) {
         let entry = self.selected_entry().cloned();
-                if let Some(entry) = entry {
+        if let Some(entry) = entry {
             self.rename_buffer = entry.name.clone();
             self.mode = AppMode::Rename;
         }
@@ -3200,13 +3210,10 @@ impl App {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|duration| duration.as_millis())
             .unwrap_or(0);
-        let temp_path = std::env::temp_dir().join(format!(
-            "rfn-rename-{}-{stamp}.txt",
-            std::process::id()
-        ));
+        let temp_path =
+            std::env::temp_dir().join(format!("rfn-rename-{}-{stamp}.txt", std::process::id()));
 
-        if let Err(error) = tokio::fs::write(&temp_path, format!("{}\n", names.join("\n"))).await
-        {
+        if let Err(error) = tokio::fs::write(&temp_path, format!("{}\n", names.join("\n"))).await {
             self.notice = Some(format!("Bulk rename: {error}"));
             return Ok(());
         }
@@ -3374,7 +3381,8 @@ impl App {
             }
             KeyCode::End => {
                 if !self.trash_entries.is_empty() {
-                    self.trash_list_state.select(Some(self.trash_entries.len() - 1));
+                    self.trash_list_state
+                        .select(Some(self.trash_entries.len() - 1));
                 }
             }
             KeyCode::Enter | KeyCode::Char('l') | KeyCode::Right => {
@@ -3482,11 +3490,7 @@ impl App {
                     self.open_with_buffer.clear();
                     self.mode = AppMode::Normal;
                     disable_raw_mode()?;
-                    execute!(
-                        std::io::stdout(),
-                        LeaveAlternateScreen,
-                        DisableMouseCapture
-                    )?;
+                    execute!(std::io::stdout(), LeaveAlternateScreen, DisableMouseCapture)?;
                     // The name of the file is handed over as an argument
                     // and not as part of the command. A file called
                     // `$(rm -rf ~)` is then just a name and not a command.
@@ -3498,11 +3502,7 @@ impl App {
                         .status()
                         .await;
                     enable_raw_mode()?;
-                    execute!(
-                        std::io::stdout(),
-                        EnterAlternateScreen,
-                        EnableMouseCapture
-                    )?;
+                    execute!(std::io::stdout(), EnterAlternateScreen, EnableMouseCapture)?;
                     if let Err(e) = status {
                         self.notice = Some(format!("Open with failed: {e}"));
                     }
@@ -3593,11 +3593,7 @@ impl App {
         let folder = self.current_path.clone();
 
         disable_raw_mode()?;
-        execute!(
-            std::io::stdout(),
-            LeaveAlternateScreen,
-            DisableMouseCapture
-        )?;
+        execute!(std::io::stdout(), LeaveAlternateScreen, DisableMouseCapture)?;
 
         let status = tokio::process::Command::new("sh")
             .arg("-c")
@@ -3607,11 +3603,7 @@ impl App {
             .await;
 
         enable_raw_mode()?;
-        execute!(
-            std::io::stdout(),
-            EnterAlternateScreen,
-            EnableMouseCapture
-        )?;
+        execute!(std::io::stdout(), EnterAlternateScreen, EnableMouseCapture)?;
 
         match status {
             Ok(status) if !status.success() => {
@@ -3643,7 +3635,11 @@ impl App {
 
     /// Mark the files that are not marked and unmark the ones that are.
     fn invert_selection(&mut self) {
-        let paths: Vec<PathBuf> = self.entries.iter().map(|entry| entry.path.clone()).collect();
+        let paths: Vec<PathBuf> = self
+            .entries
+            .iter()
+            .map(|entry| entry.path.clone())
+            .collect();
         for path in paths {
             if !self.marked.remove(&path) {
                 self.marked.insert(path);
@@ -3891,8 +3887,7 @@ impl App {
             KeyCode::Home => self.theme_index = 0,
             KeyCode::End => self.theme_index = count.saturating_sub(1),
             KeyCode::Enter => {
-                if let Some(name) = crate::config::ColorConfig::picker_list()
-                    .get(self.theme_index)
+                if let Some(name) = crate::config::ColorConfig::picker_list().get(self.theme_index)
                 {
                     self.apply_theme(name);
                 }
@@ -3916,10 +3911,7 @@ impl App {
         self.config.ui.theme = name.to_string();
 
         match crate::config::AppConfig::save_theme(name) {
-            Ok(path) => self.notice = Some(format!(
-                "Theme: {name} (saved to {})",
-                path.display()
-            )),
+            Ok(path) => self.notice = Some(format!("Theme: {name} (saved to {})", path.display())),
             Err(error) => self.notice = Some(format!("Theme: {name} (not saved: {error})")),
         }
     }
@@ -3981,10 +3973,7 @@ const DOUBLE_CLICK_TIME: Duration = Duration::from_millis(400);
 
 /// Is the pointer inside this place on the screen?
 fn inside(area: ratatui::layout::Rect, row: u16, column: u16) -> bool {
-    row >= area.y
-        && row < area.y + area.height
-        && column >= area.x
-        && column < area.x + area.width
+    row >= area.y && row < area.y + area.height && column >= area.x && column < area.x + area.width
 }
 
 /// Is this click the second half of a double click?
@@ -4001,9 +3990,7 @@ fn is_double_click(
 ) -> bool {
     match last {
         Some((old_folder, old_row, when)) => {
-            old_folder == folder
-                && *old_row == row
-                && now.duration_since(*when) < DOUBLE_CLICK_TIME
+            old_folder == folder && *old_row == row && now.duration_since(*when) < DOUBLE_CLICK_TIME
         }
         None => false,
     }
@@ -4014,7 +4001,9 @@ fn is_double_click(
 /// A link is followed, so the time of the file behind the link is the one
 /// that is seen.
 fn file_mtime(path: &Path) -> Option<std::time::SystemTime> {
-    std::fs::metadata(path).and_then(|data| data.modified()).ok()
+    std::fs::metadata(path)
+        .and_then(|data| data.modified())
+        .ok()
 }
 
 /// Can a text editor show this file?
@@ -4107,10 +4096,7 @@ async fn copy_over(item: &QueueItem) -> std::result::Result<(), String> {
     // A folder is in the way of a file. The folder is not thrown away,
     // because a folder can hold a whole tree.
     if dst_is_folder && !src_is_folder {
-        return Err(format!(
-            "a folder is in the way of {}",
-            item.dst.display()
-        ));
+        return Err(format!("a folder is in the way of {}", item.dst.display()));
     }
 
     // Two folders are merged, so the other content of the destination
@@ -4151,10 +4137,7 @@ async fn move_over(item: &QueueItem) -> std::result::Result<(), String> {
     // A folder is in the way of a file. The folder is not thrown away,
     // because a folder can hold a whole tree.
     if dst_is_folder && !src_is_folder {
-        return Err(format!(
-            "a folder is in the way of {}",
-            item.dst.display()
-        ));
+        return Err(format!("a folder is in the way of {}", item.dst.display()));
     }
 
     // Two folders are merged, so the other content of the destination
@@ -4226,7 +4209,18 @@ mod tests {
         // The matches are put in order with a number that has the score and
         // the place packed into it. The answer has to be the same as the
         // old way, that compared two numbers at a time.
-        let scores = [16i32, 16, -3, 0, 100, -100, i32::MIN / 8, i32::MAX / 8, 5, 5];
+        let scores = [
+            16i32,
+            16,
+            -3,
+            0,
+            100,
+            -100,
+            i32::MIN / 8,
+            i32::MAX / 8,
+            5,
+            5,
+        ];
         let matches: Vec<(i32, usize)> = scores
             .iter()
             .enumerate()

@@ -1,11 +1,11 @@
 use crate::config::ColorConfig;
 use crate::state::{QueueItem, QueueStatus};
 use ratatui::{
+    Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, List, ListItem, ListState, Paragraph},
-    Frame,
 };
 
 pub fn render(
@@ -78,12 +78,10 @@ pub fn render(
         ])
         .split(inner);
 
-    let header = Paragraph::new(Line::from(vec![
-        Span::styled(
-            " #  STATUS  OP    SOURCE → DESTINATION",
-            Style::default().fg(accent).add_modifier(Modifier::BOLD),
-        ),
-    ]))
+    let header = Paragraph::new(Line::from(vec![Span::styled(
+        " #  STATUS  OP    SOURCE → DESTINATION",
+        Style::default().fg(accent).add_modifier(Modifier::BOLD),
+    )]))
     .style(Style::default().bg(bg));
     frame.render_widget(header, chunks[0]);
 
@@ -123,10 +121,7 @@ pub fn render(
                 let dst = display_path(&item.dst);
 
                 let mut spans = vec![
-                    Span::styled(
-                        format!("{:2} ", index + 1),
-                        Style::default().fg(muted),
-                    ),
+                    Span::styled(format!("{:2} ", index + 1), Style::default().fg(muted)),
                     Span::styled(
                         format!("{status:<4}  "),
                         Style::default()

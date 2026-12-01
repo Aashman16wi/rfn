@@ -246,8 +246,16 @@ mod tests {
     fn the_cursor_stops_at_the_ends() {
         let mut results = Results {
             matches: vec![
-                Match { path: PathBuf::from("a"), line: 1, text: String::new() },
-                Match { path: PathBuf::from("b"), line: 2, text: String::new() },
+                Match {
+                    path: PathBuf::from("a"),
+                    line: 1,
+                    text: String::new(),
+                },
+                Match {
+                    path: PathBuf::from("b"),
+                    line: 2,
+                    text: String::new(),
+                },
             ],
             ..Default::default()
         };

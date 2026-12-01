@@ -99,7 +99,11 @@ impl KeyMapper {
         Self::add_keys(&mut map, &config.file_info, Action::FileInfo);
         Self::add_keys(&mut map, &config.bulk_rename, Action::BulkRename);
         Self::add_keys(&mut map, &config.preview_scroll_up, Action::PreviewScrollUp);
-        Self::add_keys(&mut map, &config.preview_scroll_down, Action::PreviewScrollDown);
+        Self::add_keys(
+            &mut map,
+            &config.preview_scroll_down,
+            Action::PreviewScrollDown,
+        );
         Self::add_keys(&mut map, &config.preview_zoom_in, Action::PreviewZoomIn);
         Self::add_keys(&mut map, &config.preview_zoom_out, Action::PreviewZoomOut);
         Self::add_keys(&mut map, &config.preview_reset, Action::PreviewReset);
@@ -115,7 +119,11 @@ impl KeyMapper {
         Self { map }
     }
 
-    fn add_keys(map: &mut HashMap<(KeyCode, KeyModifiers), Action>, keys: &[String], action: Action) {
+    fn add_keys(
+        map: &mut HashMap<(KeyCode, KeyModifiers), Action>,
+        keys: &[String],
+        action: Action,
+    ) {
         for key in keys {
             if let Some((code, mods)) = parse_key(key) {
                 map.insert((code, mods), action);
@@ -143,7 +151,10 @@ mod tests {
             parse_key("shift+tab"),
             Some((KeyCode::BackTab, KeyModifiers::SHIFT))
         );
-        assert_eq!(parse_key("tab"), Some((KeyCode::Tab, KeyModifiers::empty())));
+        assert_eq!(
+            parse_key("tab"),
+            Some((KeyCode::Tab, KeyModifiers::empty()))
+        );
     }
 
     #[test]

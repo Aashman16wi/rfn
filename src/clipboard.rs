@@ -90,8 +90,7 @@ fn write_to_terminal(text: &str) -> bool {
 
 /// Turn bytes into text, the way base64 does.
 fn base64(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] =
-        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
     let mut out = String::new();
     for chunk in bytes.chunks(3) {

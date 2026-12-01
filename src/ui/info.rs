@@ -3,20 +3,15 @@ use crate::types::FileEntry;
 use crate::ui::format::{format_age, format_permissions, format_size};
 use crate::ui::parse_color;
 use ratatui::{
+    Frame,
     layout::Rect,
     style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Clear, Paragraph},
-    Frame,
 };
 
 /// The window that tells what is known about the file on the screen.
-pub fn render(
-    frame: &mut Frame,
-    area: Rect,
-    entry: &FileEntry,
-    colors: &ColorConfig,
-) {
+pub fn render(frame: &mut Frame, area: Rect, entry: &FileEntry, colors: &ColorConfig) {
     // The popup has to stay inside the terminal. A popup that reaches past
     // the edge makes ratatui panic while it clears the area.
     let width = 60.min(area.width.saturating_sub(4)).max(24).min(area.width);
@@ -63,7 +58,10 @@ pub fn render(
         row("Type name", mime.clone());
     }
     row("Path", entry.path.display().to_string());
-    row("Link", link_target(entry).unwrap_or_else(|| "-".to_string()));
+    row(
+        "Link",
+        link_target(entry).unwrap_or_else(|| "-".to_string()),
+    );
 
     let text = Paragraph::new(lines).style(Style::default().bg(parse_color(&colors.bg)));
     frame.render_widget(text, inner);
@@ -96,11 +94,7 @@ fn owner_of(entry: &FileEntry) -> Option<String> {
         .output()
         .ok()?;
     let name = String::from_utf8_lossy(&user.stdout).trim().to_string();
-    if name.is_empty() {
-        None
-    } else {
-        Some(name)
-    }
+    if name.is_empty() { None } else { Some(name) }
 }
 
 /// Where a link points to.

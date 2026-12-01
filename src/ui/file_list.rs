@@ -6,11 +6,11 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 
 use ratatui::{
+    Frame,
     layout::Rect,
     style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, List, ListItem, ListState, Paragraph},
-    Frame,
 };
 use unicode_width::UnicodeWidthStr;
 
@@ -332,14 +332,12 @@ fn name_color(entry: &FileEntry, colors: &ColorConfig) -> Color {
 
 fn pane_block(title: &str, colors: &ColorConfig) -> Block<'static> {
     Block::default()
-        .title(Line::from(vec![
-            Span::styled(
-                format!(" {title} "),
-                Style::default()
-                    .fg(parse_color(&colors.fg))
-                    .add_modifier(Modifier::BOLD),
-            ),
-        ]))
+        .title(Line::from(vec![Span::styled(
+            format!(" {title} "),
+            Style::default()
+                .fg(parse_color(&colors.fg))
+                .add_modifier(Modifier::BOLD),
+        )]))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(parse_color(&colors.border)))

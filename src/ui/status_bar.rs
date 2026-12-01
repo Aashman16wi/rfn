@@ -3,11 +3,11 @@ use crate::types::{AppMode, ClipboardOp, FileEntry, GitStatus};
 use crate::ui::format::{format_age, format_permissions, format_size};
 use crate::ui::parse_color;
 use ratatui::{
+    Frame,
     layout::Rect,
     style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Paragraph},
-    Frame,
 };
 use unicode_width::UnicodeWidthStr;
 
@@ -94,7 +94,10 @@ pub fn render(
             Style::default().fg(fg).add_modifier(Modifier::BOLD),
         ));
         left.push(Span::raw("  "));
-        left.push(Span::styled(format_size(entry.size), Style::default().fg(muted)));
+        left.push(Span::styled(
+            format_size(entry.size),
+            Style::default().fg(muted),
+        ));
         left.push(Span::raw("  "));
         left.push(Span::styled(
             format_age(entry.modified),
@@ -178,26 +181,20 @@ pub fn render(
     if !theme.is_empty() {
         right.push(Span::styled(
             format!(" {theme} "),
-            Style::default()
-                .bg(parse_color(&colors.border))
-                .fg(muted),
+            Style::default().bg(parse_color(&colors.border)).fg(muted),
         ));
         right.push(Span::raw(" "));
     }
     for flag in &flags {
         right.push(Span::styled(
             format!(" {flag} "),
-            Style::default()
-                .bg(parse_color(&colors.border))
-                .fg(muted),
+            Style::default().bg(parse_color(&colors.border)).fg(muted),
         ));
         right.push(Span::raw(" "));
     }
     right.push(Span::styled(
         sort_label,
-        Style::default()
-            .bg(parse_color(&colors.border))
-            .fg(accent),
+        Style::default().bg(parse_color(&colors.border)).fg(accent),
     ));
     right.push(Span::raw(" "));
     right.push(Span::styled(

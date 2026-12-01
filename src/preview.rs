@@ -1,12 +1,12 @@
-use crate::types::{FileEntry, FileType, PreviewContent};
 use crate::icons::get_icon;
-use tar::Archive;
+use crate::types::{FileEntry, FileType, PreviewContent};
 use anyhow::Result;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::UNIX_EPOCH;
+use tar::Archive;
 use tokio::io::AsyncReadExt;
 
 const MAX_TEXT_LINES: usize = 200;

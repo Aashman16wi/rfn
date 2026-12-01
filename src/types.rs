@@ -58,7 +58,6 @@ impl FileEntry {
     pub fn extension(&self) -> Option<&str> {
         self.path.extension().and_then(|s| s.to_str())
     }
-
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

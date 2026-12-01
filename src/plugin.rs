@@ -68,11 +68,20 @@ pub enum Action {
 /// What a plugin sent, for the app.
 #[derive(Debug)]
 pub enum Message {
-    Action { index: usize, action: Action },
+    Action {
+        index: usize,
+        action: Action,
+    },
     /// The plugin said something rfn cannot read, or did not start.
-    Problem { plugin: String, text: String },
+    Problem {
+        plugin: String,
+        text: String,
+    },
     /// The program is not running any more.
-    Exited { plugin: String, code: Option<i32> },
+    Exited {
+        plugin: String,
+        code: Option<i32>,
+    },
 }
 
 struct Handle {
@@ -411,8 +420,7 @@ mod tests {
 
     #[test]
     fn an_action_is_read_from_its_line() {
-        let action: Action =
-            serde_json::from_str(r#"{"action":"notify","text":"hello"}"#).unwrap();
+        let action: Action = serde_json::from_str(r#"{"action":"notify","text":"hello"}"#).unwrap();
         match action {
             Action::Notify { text } => assert_eq!(text, "hello"),
             other => panic!("wrong action: {other:?}"),

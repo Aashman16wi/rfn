@@ -10,7 +10,11 @@ pub fn get_icon(path: &Path, file_type: FileType, show_icons: bool) -> &'static 
     }
 
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
 
     // Special filenames
     let icon = match name {

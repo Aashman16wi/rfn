@@ -1,21 +1,16 @@
 use crate::config::ColorConfig;
 use crate::ui::parse_color;
 use ratatui::{
+    Frame,
     layout::{Alignment, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Paragraph},
-    Frame,
 };
 use std::path::Path;
 use unicode_width::UnicodeWidthStr;
 
-pub fn render_tabs(
-    frame: &mut Frame,
-    area: Rect,
-    tabs: &[(String, bool)],
-    colors: &ColorConfig,
-) {
+pub fn render_tabs(frame: &mut Frame, area: Rect, tabs: &[(String, bool)], colors: &ColorConfig) {
     let bg = parse_color(&colors.topbar_bg);
     let muted = parse_color(&colors.muted);
     let accent = parse_color(&colors.accent);
@@ -41,9 +36,7 @@ pub fn render_tabs(
                     .fg(parse_color(&colors.bg))
                     .add_modifier(Modifier::BOLD)
             } else {
-                Style::default()
-                    .bg(parse_color(&colors.border))
-                    .fg(muted)
+                Style::default().bg(parse_color(&colors.border)).fg(muted)
             },
         ));
         spans.push(Span::raw(" "));

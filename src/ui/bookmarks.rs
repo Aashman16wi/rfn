@@ -1,10 +1,10 @@
 use crate::config::ColorConfig;
 use ratatui::{
+    Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, List, ListItem, ListState, Paragraph},
-    Frame,
 };
 use std::path::PathBuf;
 
@@ -82,10 +82,7 @@ pub fn render(
                         format!(" {name:<20}"),
                         Style::default().fg(fg).add_modifier(Modifier::BOLD),
                     ),
-                    Span::styled(
-                        format!(" {}", path.display()),
-                        Style::default().fg(muted),
-                    ),
+                    Span::styled(format!(" {}", path.display()), Style::default().fg(muted)),
                 ]))
             })
             .collect();

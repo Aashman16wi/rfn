@@ -19,9 +19,9 @@ use crate::config::AppConfig;
 use anyhow::Result;
 use clap::Parser;
 use crossterm::{
-    event::{EnableMouseCapture, DisableMouseCapture},
+    event::{DisableMouseCapture, EnableMouseCapture},
     execute,
-    terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
+    terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
 };
 use dirs;
 use ratatui::backend::CrosstermBackend;
@@ -119,7 +119,11 @@ async fn main() -> Result<()> {
     let result = app.run(&mut terminal).await;
 
     disable_raw_mode()?;
-    execute!(terminal.backend_mut(), LeaveAlternateScreen, DisableMouseCapture)?;
+    execute!(
+        terminal.backend_mut(),
+        LeaveAlternateScreen,
+        DisableMouseCapture
+    )?;
     terminal.show_cursor()?;
 
     // The path is printed when the window is gone, so it does not land in
@@ -297,7 +301,8 @@ fn set_theme(name: &str) -> Result<()> {
 }
 
 fn print_help() {
-    println!(r#"rfn - A minimal async terminal file manager
+    println!(
+        r#"rfn - A minimal async terminal file manager
 
 USAGE:
     rfn [OPTIONS] [PATH]
@@ -372,7 +377,8 @@ KEYBINDINGS:
         /               Search
         ?               Toggle help
         q / Ctrl+c      Quit
-"#);
+"#
+    );
 }
 
 #[cfg(test)]

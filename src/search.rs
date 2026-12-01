@@ -145,13 +145,20 @@ impl Search {
 
                 let mut best = NONE;
                 if running > NONE {
-                    best = running + GAP * (j as i32 - 1) + MATCH + place(name, j) + end
+                    best = running
+                        + GAP * (j as i32 - 1)
+                        + MATCH
+                        + place(name, j)
+                        + end
                         + case_bonus(query[i], name[j], smart_case);
                 }
 
                 // The letters sit right next to each other, that is worth more.
                 if j > 0 && self.row[j - 1] > NONE && same(query[i - 1], name[j - 1], smart_case) {
-                    let together = self.row[j - 1] + MATCH + place(name, j) + end
+                    let together = self.row[j - 1]
+                        + MATCH
+                        + place(name, j)
+                        + end
                         + case_bonus(query[i], name[j], smart_case)
                         + CONSECUTIVE;
                     if together > best {
@@ -205,7 +212,10 @@ fn score_bytes(
     // Every place gets a new value, so no old value can stay behind.
     for j in 0..length {
         row[j] = if same_byte(query[0], name[j], smart_case) {
-            GAP * j as i32 + MATCH + place_byte(name, j) + case_bonus_byte(query[0], name[j], smart_case)
+            GAP * j as i32
+                + MATCH
+                + place_byte(name, j)
+                + case_bonus_byte(query[0], name[j], smart_case)
         } else {
             NONE
         };
@@ -231,12 +241,19 @@ fn score_bytes(
 
             let mut best = NONE;
             if running > NONE {
-                best = running + GAP * (j as i32 - 1) + MATCH + place_byte(name, j) + end
+                best = running
+                    + GAP * (j as i32 - 1)
+                    + MATCH
+                    + place_byte(name, j)
+                    + end
                     + case_bonus_byte(query[i], name[j], smart_case);
             }
 
             if j > 0 && row[j - 1] > NONE && same_byte(query[i - 1], name[j - 1], smart_case) {
-                let together = row[j - 1] + MATCH + place_byte(name, j) + end
+                let together = row[j - 1]
+                    + MATCH
+                    + place_byte(name, j)
+                    + end
                     + case_bonus_byte(query[i], name[j], smart_case)
                     + CONSECUTIVE;
                 if together > best {
@@ -449,8 +466,8 @@ mod tests {
             "dot.in.the.middle",
         ];
         let queries = [
-            "c", "cf", "cfg", "ma", "main", "s", "C", "Cfg", "abc", "xy", "12", "e", "in",
-            "the", "up", "sp", "d", "t", "m", "n",
+            "c", "cf", "cfg", "ma", "main", "s", "C", "Cfg", "abc", "xy", "12", "e", "in", "the",
+            "up", "sp", "d", "t", "m", "n",
         ];
         for name in names {
             for query in queries {

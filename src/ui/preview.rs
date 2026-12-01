@@ -2,13 +2,13 @@ use crate::config::ColorConfig;
 use crate::types::{PreviewContent, PreviewType};
 use crate::ui::parse_color;
 use ratatui::{
+    Frame,
     layout::Rect,
     style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Paragraph, Wrap},
-    Frame,
 };
-use ratatui_image::{protocol::StatefulProtocol, Resize, StatefulImage};
+use ratatui_image::{Resize, StatefulImage, protocol::StatefulProtocol};
 
 pub fn render(
     frame: &mut Frame,

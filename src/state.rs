@@ -23,7 +23,6 @@ pub struct FolderSettings {
     pub show_hidden: bool,
 }
 
-
 pub fn queue_dir() -> PathBuf {
     state_dir().join("queue")
 }
@@ -197,7 +196,6 @@ fn read_settings(line: &str) -> Option<(PathBuf, FolderSettings)> {
     ))
 }
 
-
 pub fn _trash_dir() -> PathBuf {
     dirs::data_local_dir()
         .or_else(|| dirs::home_dir().map(|home| home.join(".local/share")))
@@ -248,7 +246,6 @@ pub fn save(
     }
     let _ = std::fs::write(dir.join("session"), text);
 }
-
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QueueStatus {
@@ -337,10 +334,7 @@ mod tests {
     #[test]
     fn a_folder_with_a_pipe_in_its_name_is_read_back() {
         let path = PathBuf::from("/tmp/weird|folder");
-        let line = format!(
-            "setting={}|name|0|0",
-            encode_path(&path),
-        );
+        let line = format!("setting={}|name|0|0", encode_path(&path),);
         let (read_path, _) = read_settings(&line).expect("the line is read");
         assert_eq!(read_path, path);
     }
@@ -358,4 +352,3 @@ mod tests {
         assert!(read_settings(line).is_none());
     }
 }
-

@@ -2,11 +2,11 @@ use crate::config::ColorConfig;
 use crate::content_search::Results;
 use crate::ui::parse_color;
 use ratatui::{
+    Frame,
     layout::Rect,
     style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Paragraph},
-    Frame,
 };
 
 /// Show the places where the text was found.
@@ -24,7 +24,10 @@ pub fn render(frame: &mut Frame, area: Rect, results: &Results, colors: &ColorCo
     } else {
         format!(
             " Find in files ({}/{}) ",
-            results.selected.min(results.matches.len().saturating_sub(1)) + 1,
+            results
+                .selected
+                .min(results.matches.len().saturating_sub(1))
+                + 1,
             results.matches.len()
         )
     };
@@ -32,9 +35,7 @@ pub fn render(frame: &mut Frame, area: Rect, results: &Results, colors: &ColorCo
     let block = Block::default()
         .title(Line::from(Span::styled(
             title,
-            Style::default()
-                .fg(fg)
-                .add_modifier(Modifier::BOLD),
+            Style::default().fg(fg).add_modifier(Modifier::BOLD),
         )))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
@@ -104,7 +105,10 @@ pub fn render(frame: &mut Frame, area: Rect, results: &Results, colors: &ColorCo
 
     if results.more {
         lines.push(Line::from(Span::styled(
-            format!("… and more, only the first {} are shown", crate::content_search::MAX_MATCHES),
+            format!(
+                "… and more, only the first {} are shown",
+                crate::content_search::MAX_MATCHES
+            ),
             Style::default().fg(muted),
         )));
     }

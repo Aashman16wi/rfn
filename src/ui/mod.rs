@@ -25,12 +25,7 @@ pub struct LayoutAreas {
     pub status: Rect,
 }
 
-pub fn layout(
-    area: Rect,
-    show_preview: bool,
-    show_parent: bool,
-    show_tabs: bool,
-) -> LayoutAreas {
+pub fn layout(area: Rect, show_preview: bool, show_parent: bool, show_tabs: bool) -> LayoutAreas {
     let mut constraints = Vec::new();
     if show_tabs {
         constraints.push(Constraint::Length(1));

@@ -2,11 +2,11 @@ use crate::config::ColorConfig;
 use crate::types::AppMode;
 use crate::ui::parse_color;
 use ratatui::{
+    Frame,
     layout::{Alignment, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Clear, Paragraph},
-    Frame,
 };
 use unicode_width::UnicodeWidthStr;
 
@@ -46,8 +46,8 @@ pub fn render_input(
         Span::styled(visible.to_string(), Style::default().fg(Color::White)),
     ]);
 
-    let paragraph = Paragraph::new(line)
-        .style(Style::default().bg(parse_color(&colors.preview_bg)));
+    let paragraph =
+        Paragraph::new(line).style(Style::default().bg(parse_color(&colors.preview_bg)));
 
     // The prompt stands where the status bar was. The old text is cleared
     // first, so the two do not lie on top of each other.
@@ -118,7 +118,6 @@ pub fn render_confirm(
     message: &str,
     colors: &ColorConfig,
 ) {
-
     // The popup has to stay inside the terminal. A popup that reaches past
     // the edge makes ratatui panic while it clears the area.
     let width = 56.min(area.width.saturating_sub(4)).max(24).min(area.width);

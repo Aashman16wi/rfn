@@ -1,11 +1,11 @@
 use crate::config::{ColorConfig, KeyConfig};
 use crate::ui::parse_color;
 use ratatui::{
+    Frame,
     layout::{Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Paragraph},
-    Frame,
 };
 use unicode_width::UnicodeWidthStr;
 
@@ -69,86 +69,236 @@ pub fn render(
         section(
             "Navigation",
             vec![
-                Entry { keys: keys(&key_config.up), description: "Move up" },
-                Entry { keys: keys(&key_config.down), description: "Move down" },
-                Entry { keys: keys(&key_config.left), description: "Parent directory" },
-                Entry { keys: keys(&key_config.right), description: "Enter directory / open file" },
-                Entry { keys: keys(&key_config.enter), description: "Enter directory / open file" },
-                Entry { keys: keys(&key_config.goto_parent), description: "Go to parent" },
-                Entry { keys: keys(&key_config.goto_home), description: "Go to home" },
-                Entry { keys: "Ctrl+u / Ctrl+d".into(), description: "Page up / down" },
+                Entry {
+                    keys: keys(&key_config.up),
+                    description: "Move up",
+                },
+                Entry {
+                    keys: keys(&key_config.down),
+                    description: "Move down",
+                },
+                Entry {
+                    keys: keys(&key_config.left),
+                    description: "Parent directory",
+                },
+                Entry {
+                    keys: keys(&key_config.right),
+                    description: "Enter directory / open file",
+                },
+                Entry {
+                    keys: keys(&key_config.enter),
+                    description: "Enter directory / open file",
+                },
+                Entry {
+                    keys: keys(&key_config.goto_parent),
+                    description: "Go to parent",
+                },
+                Entry {
+                    keys: keys(&key_config.goto_home),
+                    description: "Go to home",
+                },
+                Entry {
+                    keys: "Ctrl+u / Ctrl+d".into(),
+                    description: "Page up / down",
+                },
             ],
         ),
         section(
             "File operations",
             vec![
-                Entry { keys: keys(&key_config.new_file), description: "New file" },
-                Entry { keys: keys(&key_config.new_dir), description: "New directory" },
-                Entry { keys: keys(&key_config.rename), description: "Rename" },
-                Entry { keys: keys(&key_config.bulk_rename), description: "Bulk rename in $EDITOR" },
-                Entry { keys: keys(&key_config.delete), description: "Delete (to trash)" },
-                Entry { keys: keys(&key_config.copy), description: "Copy (yank)" },
-                Entry { keys: keys(&key_config.cut), description: "Cut" },
-                Entry { keys: keys(&key_config.paste), description: "Paste" },
+                Entry {
+                    keys: keys(&key_config.new_file),
+                    description: "New file",
+                },
+                Entry {
+                    keys: keys(&key_config.new_dir),
+                    description: "New directory",
+                },
+                Entry {
+                    keys: keys(&key_config.rename),
+                    description: "Rename",
+                },
+                Entry {
+                    keys: keys(&key_config.bulk_rename),
+                    description: "Bulk rename in $EDITOR",
+                },
+                Entry {
+                    keys: keys(&key_config.delete),
+                    description: "Delete (to trash)",
+                },
+                Entry {
+                    keys: keys(&key_config.copy),
+                    description: "Copy (yank)",
+                },
+                Entry {
+                    keys: keys(&key_config.cut),
+                    description: "Cut",
+                },
+                Entry {
+                    keys: keys(&key_config.paste),
+                    description: "Paste",
+                },
             ],
         ),
         section(
             "Selection",
             vec![
-                Entry { keys: keys(&key_config.visual), description: "Visual select" },
-                Entry { keys: keys(&key_config.mark), description: "Mark / unmark file" },
-                Entry { keys: keys(&key_config.select_all), description: "Mark every file" },
-                Entry { keys: keys(&key_config.invert_selection), description: "Invert the marks" },
-                Entry { keys: keys(&key_config.file_info), description: "What is known about the file" },
-                Entry { keys: "Esc".into(), description: "Clear selection" },
+                Entry {
+                    keys: keys(&key_config.visual),
+                    description: "Visual select",
+                },
+                Entry {
+                    keys: keys(&key_config.mark),
+                    description: "Mark / unmark file",
+                },
+                Entry {
+                    keys: keys(&key_config.select_all),
+                    description: "Mark every file",
+                },
+                Entry {
+                    keys: keys(&key_config.invert_selection),
+                    description: "Invert the marks",
+                },
+                Entry {
+                    keys: keys(&key_config.file_info),
+                    description: "What is known about the file",
+                },
+                Entry {
+                    keys: "Esc".into(),
+                    description: "Clear selection",
+                },
             ],
         ),
         section(
             "Tabs",
             vec![
-                Entry { keys: keys(&key_config.tab_new), description: "New tab" },
-                Entry { keys: keys(&key_config.tab_close), description: "Close tab" },
-                Entry { keys: keys(&key_config.tab_next), description: "Next tab" },
-                Entry { keys: keys(&key_config.tab_prev), description: "Previous tab" },
-                Entry { keys: "1 - 9".into(), description: "Jump to tab" },
+                Entry {
+                    keys: keys(&key_config.tab_new),
+                    description: "New tab",
+                },
+                Entry {
+                    keys: keys(&key_config.tab_close),
+                    description: "Close tab",
+                },
+                Entry {
+                    keys: keys(&key_config.tab_next),
+                    description: "Next tab",
+                },
+                Entry {
+                    keys: keys(&key_config.tab_prev),
+                    description: "Previous tab",
+                },
+                Entry {
+                    keys: "1 - 9".into(),
+                    description: "Jump to tab",
+                },
             ],
         ),
         section(
             "Preview",
             vec![
-                Entry { keys: keys(&key_config.preview_scroll_down), description: "Scroll preview down" },
-                Entry { keys: keys(&key_config.preview_scroll_up), description: "Scroll preview up" },
-                Entry { keys: keys(&key_config.preview_zoom_in), description: "Zoom in" },
-                Entry { keys: keys(&key_config.preview_zoom_out), description: "Zoom out" },
-                Entry { keys: keys(&key_config.preview_reset), description: "Reset preview" },
+                Entry {
+                    keys: keys(&key_config.preview_scroll_down),
+                    description: "Scroll preview down",
+                },
+                Entry {
+                    keys: keys(&key_config.preview_scroll_up),
+                    description: "Scroll preview up",
+                },
+                Entry {
+                    keys: keys(&key_config.preview_zoom_in),
+                    description: "Zoom in",
+                },
+                Entry {
+                    keys: keys(&key_config.preview_zoom_out),
+                    description: "Zoom out",
+                },
+                Entry {
+                    keys: keys(&key_config.preview_reset),
+                    description: "Reset preview",
+                },
             ],
         ),
         section(
             "View",
             vec![
-                Entry { keys: keys(&key_config.toggle_hidden), description: "Toggle hidden files" },
-                Entry { keys: keys(&key_config.toggle_preview), description: "Toggle preview" },
-                Entry { keys: keys(&key_config.toggle_git), description: "Toggle git status" },
-                Entry { keys: keys(&key_config.refresh), description: "Refresh" },
-                Entry { keys: keys(&key_config.sort), description: "Cycle sort field" },
-                Entry { keys: keys(&key_config.reverse_sort), description: "Reverse order" },
+                Entry {
+                    keys: keys(&key_config.toggle_hidden),
+                    description: "Toggle hidden files",
+                },
+                Entry {
+                    keys: keys(&key_config.toggle_preview),
+                    description: "Toggle preview",
+                },
+                Entry {
+                    keys: keys(&key_config.toggle_git),
+                    description: "Toggle git status",
+                },
+                Entry {
+                    keys: keys(&key_config.refresh),
+                    description: "Refresh",
+                },
+                Entry {
+                    keys: keys(&key_config.sort),
+                    description: "Cycle sort field",
+                },
+                Entry {
+                    keys: keys(&key_config.reverse_sort),
+                    description: "Reverse order",
+                },
             ],
         ),
         section(
             "Tools",
             vec![
-                Entry { keys: keys(&key_config.queue), description: "Transfer queue" },
-                Entry { keys: keys(&key_config.trash), description: "Trash browser" },
-                Entry { keys: keys(&key_config.open_with), description: "Open with a command" },
-                Entry { keys: keys(&key_config.shell), description: "Run a command in this folder" },
-                Entry { keys: keys(&key_config.copy_path), description: "Copy the path to the clipboard" },
-                Entry { keys: keys(&key_config.bookmark_add), description: "Bookmark this directory" },
-                Entry { keys: keys(&key_config.bookmark_jump), description: "Open the bookmark list" },
-                Entry { keys: keys(&key_config.theme), description: "Change the theme" },
-                Entry { keys: keys(&key_config.search), description: "Search in the names" },
-                Entry { keys: keys(&key_config.find_in_files), description: "Search inside the files" },
-                Entry { keys: keys(&key_config.help), description: "Toggle this help" },
-                Entry { keys: keys(&key_config.quit), description: "Quit" },
+                Entry {
+                    keys: keys(&key_config.queue),
+                    description: "Transfer queue",
+                },
+                Entry {
+                    keys: keys(&key_config.trash),
+                    description: "Trash browser",
+                },
+                Entry {
+                    keys: keys(&key_config.open_with),
+                    description: "Open with a command",
+                },
+                Entry {
+                    keys: keys(&key_config.shell),
+                    description: "Run a command in this folder",
+                },
+                Entry {
+                    keys: keys(&key_config.copy_path),
+                    description: "Copy the path to the clipboard",
+                },
+                Entry {
+                    keys: keys(&key_config.bookmark_add),
+                    description: "Bookmark this directory",
+                },
+                Entry {
+                    keys: keys(&key_config.bookmark_jump),
+                    description: "Open the bookmark list",
+                },
+                Entry {
+                    keys: keys(&key_config.theme),
+                    description: "Change the theme",
+                },
+                Entry {
+                    keys: keys(&key_config.search),
+                    description: "Search in the names",
+                },
+                Entry {
+                    keys: keys(&key_config.find_in_files),
+                    description: "Search inside the files",
+                },
+                Entry {
+                    keys: keys(&key_config.help),
+                    description: "Toggle this help",
+                },
+                Entry {
+                    keys: keys(&key_config.quit),
+                    description: "Quit",
+                },
             ],
         ),
     ];
@@ -210,8 +360,14 @@ pub fn render(
             .cloned()
             .collect();
 
-        frame.render_widget(Paragraph::new(first).style(Style::default().bg(bg)), columns[0]);
-        frame.render_widget(Paragraph::new(second).style(Style::default().bg(bg)), columns[1]);
+        frame.render_widget(
+            Paragraph::new(first).style(Style::default().bg(bg)),
+            columns[0],
+        );
+        frame.render_widget(
+            Paragraph::new(second).style(Style::default().bg(bg)),
+            columns[1],
+        );
     } else {
         let shown: Vec<Line> = lines.iter().skip(scroll).take(rows).cloned().collect();
         frame.render_widget(Paragraph::new(shown).style(Style::default().bg(bg)), inner);
