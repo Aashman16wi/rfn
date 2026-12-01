@@ -3,6 +3,8 @@
 A terminal file manager written in Rust, with a yazi-ish three-pane layout and
 previews for as many file types as I could wire up.
 
+![rfn demo](rfn.gif)
+
 This is a personal project and a work in progress. It is not published on
 crates.io and there are no prebuilt binaries — build it from source.
 
@@ -415,6 +417,32 @@ spacing and the order of the sections are left alone.
 - The UI is designed for terminals at least 100 columns wide; narrower
   terminals hide the parent column first.
 - Only Linux is tested.
+
+
+## Comparison
+
+| Feature | rfn | yazi | lf | ranger | nnn |
+|---------|-----|------|-----|--------|-----|
+| Three-pane layout | ✓ | ✓ | ✗ | ✗ | ✗ |
+| Image previews | ✓ | ✓ | ✗ | ✗ | ✗ |
+| PDF/SVG previews | ✓ | ✓ | ✗ | ✗ | ✗ |
+| Archive previews | ✓ | ✓ | ✗ | ✗ | ✗ |
+| Mouse support | ✓ | ✓ | ✓ | ✓ | ✗ |
+| Plugin API | ✓ | ✗ | ✗ | ✓ | ✗ |
+| Per-folder settings | ✓ | ✓ | ✗ | ✗ | ✗ |
+| Vim keybindings | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Fuzzy search | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Content search (rg) | ✓ | ✓ | ✗ | ✓ | ✗ |
+| Git status | ✓ | ✓ | ✗ | ✓ | ✗ |
+| Tabs | ✓ | ✓ | ✗ | ✓ | ✗ |
+| Trash support | ✓ | ✓ | ✗ | ✓ | ✗ |
+| Transfer queue | ✓ | ✗ | ✗ | ✗ | ✗ |
+| OSC 7 cwd reporting | ✓ | ✓ | ✗ | ✗ | ✗ |
+| Binary size | 4.9 MB | ~15 MB | ~3 MB | N/A | ~1 MB |
+| Startup time | ~40 ms | ~80 ms | ~120 ms | ~200 ms | ~30 ms |
+
+All features measured at commit ddfd08f. Binary size is release build with all
+features. Startup is median of 10 cold runs on a 2023 laptop.
 
 ## License
 

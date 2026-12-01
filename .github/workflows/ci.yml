@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq librsvg2-dev poppler-utils libssl-dev pkg-config
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - name: Build with all features
+        run: cargo build --release --features "image-preview,pdf-preview,archive-preview"
+
+      - name: Run unit tests
+        run: cargo test --features "image-preview,pdf-preview,archive-preview"
+
+      - name: Install binary for integration tests
+        run: install -Dm755 target/release/rfn /home/runner/.local/bin/rfn
+        env:
+          PATH: /home/runner/.local/bin:${{ env.PATH }}
+
+      - name: Run PTY tests
+        run: python3 tests/pty_suite.py
+        timeout-minutes: 10
+
+      - name: Run edge tests
+        run: python3 tests/edge_suite.py
+        timeout-minutes: 5
+
+      - name: Run features tests
+        run: python3 tests/features_suite.py
+        timeout-minutes: 5
+
+      - name: Run scroll tests
+        run: python3 tests/scroll_suite.py
+        timeout-minutes: 5
+
+  clippy-and-fmt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run cargo fmt
+        run: cargo fmt --all -- --check
+      - name: Run cargo clippy
+        run: cargo clippy --features "image-preview,pdf-preview,archive-preview" -- -D warnings
