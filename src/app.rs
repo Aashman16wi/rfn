@@ -273,6 +273,14 @@ pub struct App {
     /// The file the plugins were told was on the screen last.
     plugin_selection: Option<String>,
 
+    /// The matches of the search that is being typed, kept so adding a
+    /// character only has to look at the names that still match.
+    search_cache_query: String,
+    search_cache_matches: Vec<usize>,
+    search_cache_generation: u64,
+    /// Counts the listings. The search cache is thrown away when it changes.
+    entries_generation: u64,
+
     should_quit: bool,
     last_tick: std::time::Instant,
 }
@@ -377,6 +385,10 @@ impl App {
             pending_plugin_run: None,
             plugin_folder: None,
             plugin_selection: None,
+            search_cache_query: String::new(),
+            search_cache_matches: Vec::new(),
+            search_cache_generation: 0,
+            entries_generation: 0,
             should_quit: false,
             last_tick: std::time::Instant::now(),
         };
@@ -841,6 +853,8 @@ impl App {
                 if generation != self.load_generation || path != self.current_path {
                     return;
                 }
+                // The places in the search cache point into the old list.
+                self.entries_generation = self.entries_generation.wrapping_add(1);
                 self.entries = entries;
                 self.parent_entries = parent_entries;
                 self.dir_mtime = mtime;
@@ -905,6 +919,8 @@ impl App {
                     return;
                 }
                 self.loading = false;
+                // The places in the search cache point into the old list.
+                self.entries_generation = self.entries_generation.wrapping_add(1);
                 self.entries.clear();
                 self.parent_entries.clear();
                 self.rebuild_display();
@@ -1041,25 +1057,48 @@ impl App {
     /// The list holds places in `entries`, so no file is copied.
     fn rebuild_display(&mut self) {
         let query = self.search_query.trim().to_string();
-        self.display = if query.is_empty() {
-            (0..self.entries.len()).collect()
+
+        if query.is_empty() {
+            self.display = (0..self.entries.len()).collect();
+            self.search_cache_query.clear();
+            self.search_cache_matches.clear();
         } else {
-            // The room for the letters is made once and used for every
-            // name, so a big folder does not fill the memory with rubbish.
-            let mut search = crate::search::Search::new(&query);
-            let mut matches: Vec<(i32, usize)> = self
-                .entries
-                .iter()
-                .enumerate()
-                .filter_map(|(index, entry)| search.score(&entry.name).map(|score| (score, index)))
-                .collect();
+            // When the user adds a letter, a name that does not match the
+            // longer query cannot match the shorter one either. Only the
+            // names that matched before have to be looked at, so the work
+            // gets smaller as the query gets narrower.
+            let reuse = self.search_cache_generation == self.entries_generation
+                && !self.search_cache_query.is_empty()
+                && query.starts_with(&self.search_cache_query);
+
+            // The names that still have to be looked at.
+            let candidates: Vec<usize> = if reuse {
+                std::mem::take(&mut self.search_cache_matches)
+            } else {
+                (0..self.entries.len()).collect()
+            };
+
+            // Looking at the names is the slow part of a keystroke in a big
+            // folder. The work is split over the cores, because a modern
+            // computer has more than one and the program would otherwise
+            // wait for a single one.
+            let matches = self.score_in_parallel(&query, &candidates);
 
             // The best match first. Files that match just as well keep the
-            // order the user chose.
-            matches.sort_by(|left, right| right.0.cmp(&left.0).then_with(|| left.1.cmp(&right.1)));
+            // order the user chose. The score and the place make the order
+            // complete, so the unstable sort gives the same answer as the
+            // stable one and is quicker with many names.
+            let mut matches = matches;
+            matches.sort_unstable_by(|left, right| {
+                right.0.cmp(&left.0).then_with(|| left.1.cmp(&right.1))
+            });
 
-            matches.into_iter().map(|(_, index)| index).collect()
-        };
+            let matches: Vec<usize> = matches.into_iter().map(|(_, index)| index).collect();
+            self.display = matches.clone();
+            self.search_cache_query = query;
+            self.search_cache_matches = matches;
+            self.search_cache_generation = self.entries_generation;
+        }
 
         if self.display.is_empty() {
             self.list_state.select(None);
@@ -1074,6 +1113,74 @@ impl App {
             let offset = self.list_state.offset().min(self.display.len() - 1);
             *self.list_state.offset_mut() = offset;
         }
+    }
+
+    /// Give the names of the given places in the list their score for the
+    /// query.
+    ///
+    /// Looking at 50 000 names takes a while, and the work is the same for
+    /// every name, so it is split over the cores of the computer. The result
+    /// is the same list in the same order, only quicker.
+    fn score_in_parallel(&self, query: &str, candidates: &[usize]) -> Vec<(i32, usize)> {
+        let threads = std::thread::available_parallelism()
+            .map(|number| number.get())
+            .unwrap_or(1)
+            .min(4)
+            .min(candidates.len().max(1));
+
+        // A small list is quicker on one core than with the work of handing
+        // it to other cores.
+        if threads <= 1 || candidates.len() < 4_000 {
+            return self.score_all(query, candidates);
+        }
+
+        // The names are shared between the threads. They are only read, so
+        // that is safe.
+        let entries = &self.entries;
+        let per_thread = candidates.len().div_ceil(threads);
+        let mut matches = Vec::with_capacity(candidates.len());
+
+        // The threads borrow the names and stop when they are done, so no
+        // name can be forgotten and freed while it is being read.
+        std::thread::scope(|scope| {
+            let mut handles = Vec::with_capacity(threads);
+            for part in candidates.chunks(per_thread) {
+                handles.push(scope.spawn(move || {
+                    let mut search = crate::search::Search::new(query);
+                    let mut matches = Vec::with_capacity(part.len());
+                    for &index in part {
+                        if let Some(score) = search.score(&entries[index].name) {
+                            matches.push((score, index));
+                        }
+                    }
+                    matches
+                }));
+            }
+
+            for (handle, part) in handles.into_iter().zip(candidates.chunks(per_thread)) {
+                match handle.join() {
+                    Ok(scored) => matches.extend(scored),
+                    // A thread that panics must not take the whole program
+                    // with it, and its names must not be lost either. The
+                    // main thread does that piece of the work instead.
+                    Err(_) => matches.extend(self.score_all(query, part)),
+                }
+            }
+        });
+
+        matches
+    }
+
+    /// Give the names their score, one after the other.
+    fn score_all(&self, query: &str, candidates: &[usize]) -> Vec<(i32, usize)> {
+        let mut search = crate::search::Search::new(query);
+        let mut matches = Vec::with_capacity(candidates.len());
+        for &index in candidates {
+            if let Some(score) = search.score(&self.entries[index].name) {
+                matches.push((score, index));
+            }
+        }
+        matches
     }
 
     /// Ask for a new preview of the file that is on the screen.
@@ -1353,6 +1460,8 @@ impl App {
     fn restore_active_tab(&mut self) {
         if let Some(tab) = self.tabs.get(self.active_tab).cloned() {
             self.current_path = tab.current_path;
+            // The places in the search cache point into the old list.
+            self.entries_generation = self.entries_generation.wrapping_add(1);
             self.entries = tab.entries;
             self.display = tab.display;
             self.parent_entries = tab.parent_entries;
@@ -2618,6 +2727,7 @@ impl App {
     /// Drop the current listing while a new directory is being read, so the
     /// old files are never shown under the new path.
     fn clear_listing(&mut self) {
+        self.entries_generation = self.entries_generation.wrapping_add(1);
         self.entries.clear();
         self.display.clear();
         self.parent_entries.clear();

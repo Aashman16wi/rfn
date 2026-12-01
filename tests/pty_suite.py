@@ -305,6 +305,33 @@ def main():
     record("escape brings every file back", app.has("readme.md") and app.has("config.toml"))
     app.close()
 
+    # ---------------------------------------------------- the order of the matches
+    # The best match has to be first, and a capital letter in the query has
+    # to ask for the same capital in the name.
+    base = tree("order", files=[("zebra.txt", "z"), ("apple.txt", "a"),
+                                ("Apricot.txt", "A"), ("banana.txt", "b")])
+    app = App(base)
+    app.key(b"/")
+    app.key(b"a")
+    time.sleep(0.4)
+    first = column_text(app.screen(), 1)
+    record("the best match is at the top", "apple.txt" in first, first)
+    record("the other matches are still there",
+           app.has("Apricot.txt") and app.has("banana.txt") and app.has("zebra.txt"),
+           app.pane())
+
+    # A capital letter in the query asks for the same capital in the name.
+    app.key(b"\x1b")
+    time.sleep(0.3)
+    app.key(b"/")
+    app.key(b"A")
+    time.sleep(0.4)
+    record("a capital letter asks for the same capital in the name",
+           app.has("Apricot.txt") and not app.has("apple.txt"), app.pane())
+    app.key(b"\x1b")
+    time.sleep(0.3)
+    app.close()
+
     # ---------------------------------------------- search inside the files
     # The text is looked for in the files themselves, not in their names.
     if shutil.which("rg"):

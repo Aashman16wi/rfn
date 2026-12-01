@@ -33,6 +33,12 @@ const NONE: i32 = i32::MIN / 4;
 /// 50 000 names does not make 50 000 piles of rubbish.
 pub struct Search {
     query: Vec<char>,
+    /// The same query as bytes, when every letter of it is plain ASCII.
+    /// Most names are plain ASCII too, and bytes are much quicker to work
+    /// with than letters that have to be unpacked first.
+    query_bytes: Vec<u8>,
+    /// Whether the query is plain ASCII and the quick way can be used.
+    query_is_ascii: bool,
     smart_case: bool,
     name: Vec<char>,
     row: Vec<i32>,
@@ -45,8 +51,16 @@ impl Search {
         let query: Vec<char> = query.chars().collect();
         // A capital letter in the query means the case has to be right.
         let smart_case = query.iter().any(|c| c.is_uppercase());
+        let query_is_ascii = query.iter().all(|c| c.is_ascii());
+        let query_bytes = if query_is_ascii {
+            query.iter().map(|c| *c as u8).collect()
+        } else {
+            Vec::new()
+        };
         Self {
             query,
+            query_bytes,
+            query_is_ascii,
             smart_case,
             name: Vec::new(),
             row: Vec::new(),
@@ -61,6 +75,17 @@ impl Search {
     /// means something outside of this file; it is only used to sort the
     /// names.
     pub fn score(&mut self, name: &str) -> Option<i32> {
+        // The quick way: plain letters in plain names.
+        if self.query_is_ascii && name.is_ascii() {
+            return score_bytes(
+                name.as_bytes(),
+                &self.query_bytes,
+                self.smart_case,
+                &mut self.row,
+                &mut self.next,
+            );
+        }
+
         let query = &self.query;
         let smart_case = self.smart_case;
 
@@ -136,10 +161,127 @@ impl Search {
     }
 }
 
+/// The score of a plain name for a plain query, worked on as bytes.
+///
+/// A name that is plain ASCII is worked on as it is, without being unpacked
+/// into letters first. The answer is the same as the slow way; the test
+/// below holds them against each other.
+fn score_bytes(
+    name: &[u8],
+    query: &[u8],
+    smart_case: bool,
+    row: &mut Vec<i32>,
+    next: &mut Vec<i32>,
+) -> Option<i32> {
+    if query.is_empty() {
+        return Some(0);
+    }
+
+    if query.len() > name.len() {
+        return None;
+    }
+
+    row.clear();
+    row.resize(name.len(), NONE);
+    next.clear();
+    next.resize(name.len(), NONE);
+
+    for j in 0..name.len() {
+        if same_byte(query[0], name[j], smart_case) {
+            row[j] = GAP * j as i32
+                + MATCH
+                + place_byte(name, j)
+                + case_bonus_byte(query[0], name[j], smart_case);
+        }
+    }
+
+    for i in 1..query.len() {
+        let mut running = NONE;
+        let last = i == query.len() - 1;
+        for j in 0..name.len() {
+            if j > 0 && row[j - 1] > NONE {
+                let value = row[j - 1] - GAP * (j - 1) as i32;
+                if value > running {
+                    running = value;
+                }
+            }
+
+            next[j] = NONE;
+            if !same_byte(query[i], name[j], smart_case) {
+                continue;
+            }
+
+            let end = if last && j + 1 == name.len() { END } else { 0 };
+
+            let mut best = NONE;
+            if running > NONE {
+                best = running + GAP * (j as i32 - 1) + MATCH + place_byte(name, j) + end
+                    + case_bonus_byte(query[i], name[j], smart_case);
+            }
+
+            if j > 0 && row[j - 1] > NONE && same_byte(query[i - 1], name[j - 1], smart_case) {
+                let together = row[j - 1] + MATCH + place_byte(name, j) + end
+                    + case_bonus_byte(query[i], name[j], smart_case)
+                    + CONSECUTIVE;
+                if together > best {
+                    best = together;
+                }
+            }
+
+            next[j] = best;
+        }
+        std::mem::swap(row, next);
+    }
+
+    row.iter().copied().filter(|value| *value > NONE).max()
+}
+
+/// Do the two bytes belong together?
+fn same_byte(query: u8, name: u8, smart_case: bool) -> bool {
+    if smart_case {
+        query == name
+    } else {
+        query.eq_ignore_ascii_case(&name)
+    }
+}
+
+/// A small extra for the right case.
+fn case_bonus_byte(query: u8, name: u8, smart_case: bool) -> i32 {
+    if smart_case && query == name {
+        EXACT_CASE
+    } else {
+        0
+    }
+}
+
+/// How good a place the letter sits in.
+fn place_byte(name: &[u8], j: usize) -> i32 {
+    if j == 0 {
+        return BOUNDARY;
+    }
+    let before = name[j - 1];
+    if before == b'.' || before == b'_' || before == b'-' || before == b' ' || before == b'/' {
+        return WORD;
+    }
+    if before.is_ascii_lowercase() && name[j].is_ascii_uppercase() {
+        return CAMEL;
+    }
+    0
+}
+
 /// The score of a name for a query, or `None` when the name does not match.
 #[cfg(test)]
 pub fn score(query: &str, name: &str) -> Option<i32> {
     Search::new(query).score(name)
+}
+
+/// The score with the slow way, on letters.
+#[cfg(test)]
+pub fn score_letters(query: &str, name: &str) -> Option<i32> {
+    let mut search = Search::new(query);
+    // A search with no bytes in the query always uses the letters.
+    search.query_is_ascii = false;
+    search.score(name)
 }
 
 /// Do the two letters belong together?
@@ -236,6 +378,67 @@ mod tests {
     #[test]
     fn an_empty_query_matches_everything() {
         assert_eq!(score("", "anything"), Some(0));
+    }
+
+    #[test]
+    fn a_longer_query_only_keeps_names_that_matched_the_shorter_one() {
+        // The search cache of the app relies on this: when a letter is
+        // added, every name that matches the longer query matched the
+        // shorter one too, so only the old matches have to be looked at.
+        let names = [
+            "config.toml",
+            "app_cfg.rs",
+            "readme.md",
+            "cargo.lock",
+            "main.rs",
+            "src",
+        ];
+        for name in names {
+            for query in ["c", "cf", "cfg", "ma", "main", "s"] {
+                if score(query, name).is_some() {
+                    for length in 1..query.len() {
+                        let shorter = &query[..length];
+                        assert!(
+                            score(shorter, name).is_some(),
+                            "{name} matched {query} but not {shorter}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_fast_way_gives_the_same_answer_as_the_slow_one() {
+        // The quick way works on bytes, the slow way on letters. They have
+        // to agree, or the order of the files would depend on how the name
+        // was written.
+        let names = [
+            "config.toml",
+            "Config.toml",
+            "app_cfg.rs",
+            "readme.md",
+            "cargo.lock",
+            "main.rs",
+            "src",
+            "a_b-c d/e",
+            "CamelCaseName.txt",
+            "UPPER.txt",
+            "mixedCase123.bin",
+            "with space.txt",
+            "dot.in.the.middle",
+        ];
+        let queries = [
+            "c", "cf", "cfg", "ma", "main", "s", "C", "Cfg", "abc", "xy", "12", "e", "in",
+            "the", "up", "sp", "d", "t", "m", "n",
+        ];
+        for name in names {
+            for query in queries {
+                let slow = score_letters(query, name);
+                let fast = score(query, name);
+                assert_eq!(slow, fast, "query {query} name {name}");
+            }
+        }
     }
 
     #[test]

@@ -24,7 +24,9 @@ crates.io and there are no prebuilt binaries — build it from source.
 - The mouse works: a click picks a file, a double click opens it, a click
   on a folder in the left column goes to that folder, and the wheel scrolls
   the list or the preview, whichever is under the pointer.
-- Vim-style navigation and a fuzzy search filter.
+- Vim-style navigation and a fuzzy search filter. The search is quick in big
+  folders: the names are looked at on all the cores of the computer, and
+  adding a letter only looks at the names that still match.
 - Search inside the files themselves (`f`), done by ripgrep: the places where
   the text was found are listed, and `Enter` opens the file at that line.
 - Preview pane:
