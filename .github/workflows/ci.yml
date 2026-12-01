@@ -40,7 +40,10 @@ jobs:
         run: cargo test --features "image-preview,pdf-preview,archive-preview"
 
       - name: Install binary for integration tests
-        run: install -Dm755 target/release/rfn /home/runner/.local/bin/rfn
+        run: |
+          mkdir -p /home/runner/.local/bin
+          cp target/release/rfn /home/runner/.local/bin/rfn
+          chmod +x /home/runner/.local/bin/rfn
         env:
           PATH: /home/runner/.local/bin:${{ env.PATH }}
 
