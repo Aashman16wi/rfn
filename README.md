@@ -8,13 +8,13 @@ crates.io and there are no prebuilt binaries — build it from source.
 
 ```text
  rfn  ~ › projects › rfn                                                        12 items
-╭ projects ─────────────╮ ╭ rfn ──────────────────────────────────╮ ╭ Preview ──────────────────────────────╮
-│  󰉋 dotfiles/          │ │▍  Cargo.toml                     1.3K │ │ [package]                              │
-│  󰉋 notes/             │ │  󰍔 README.md                      2.1K │ │ name = "rfn"                           │
-│  󰉋 scratch/           │ │  󰉋 src/                                │ │ version = "0.1.0"                      │
+╭ projects ─────────────╮ ╭ rfn ──────────────────────────────────╮ ╭ Preview ───────────────────────────────╮
+│  󰉋 dotfiles/          │ │▍  Cargo.toml                    1.3K | │ [package]                              │
+│  󰉋 notes/             │ │  󰍔 README.md                     2.1K │ │ name = "rfn"                           │
+│  󰉋 scratch/           │ │  󰉋 src/                               │ │ version = "0.1.0"                      │
 │                       │ │  󰊢 .gitignore                     20B │ │                                        │
 │                       │ │   rust-toolchain.toml            42B │ │                                        │
-╰───────────────────────╯ ╰──────────────────────────────────────╯ ╰────────────────────────────────────────╯
+╰───────────────────────╯ ╰───────────────────────────────────────╯ ╰────────────────────────────────────────╯
  NORMAL   Cargo.toml  1.3K  2h  rw-r--r--                    preview   git   name↓   ?  help
 ```
 
