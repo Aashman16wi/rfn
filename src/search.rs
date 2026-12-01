@@ -101,18 +101,25 @@ impl Search {
             return None;
         }
 
-        // `row[j]` is the best score when the last letter of the query sits
-        // on the letter `j` of the name.
-        self.row.clear();
-        self.row.resize(name.len(), NONE);
-        self.next.clear();
-        self.next.resize(name.len(), NONE);
+        // The room for the letters is made once and used again, so looking
+        // at 50 000 names does not make 50 000 piles of rubbish.
+        let length = name.len();
+        if self.row.len() < length {
+            self.row.resize(length, NONE);
+        }
+        if self.next.len() < length {
+            self.next.resize(length, NONE);
+        }
 
-        for j in 0..name.len() {
-            if same(query[0], name[j], smart_case) {
-                self.row[j] =
-                    GAP * j as i32 + MATCH + place(name, j) + case_bonus(query[0], name[j], smart_case);
-            }
+        // `row[j]` is the best score when the last letter of the query sits
+        // on the letter `j` of the name. Every place gets a new value, so
+        // no old value can stay behind.
+        for j in 0..length {
+            self.row[j] = if same(query[0], name[j], smart_case) {
+                GAP * j as i32 + MATCH + place(name, j) + case_bonus(query[0], name[j], smart_case)
+            } else {
+                NONE
+            };
         }
 
         for i in 1..query.len() {
@@ -120,7 +127,7 @@ impl Search {
             // been, with the cost of the gap already taken off.
             let mut running = NONE;
             let last = i == query.len() - 1;
-            for j in 0..name.len() {
+            for j in 0..length {
                 if j > 0 && self.row[j - 1] > NONE {
                     let value = self.row[j - 1] - GAP * (j - 1) as i32;
                     if value > running {
@@ -134,7 +141,7 @@ impl Search {
                 }
 
                 // The name ends on this letter, that is worth something.
-                let end = if last && j + 1 == name.len() { END } else { 0 };
+                let end = if last && j + 1 == length { END } else { 0 };
 
                 let mut best = NONE;
                 if running > NONE {
@@ -157,7 +164,11 @@ impl Search {
             std::mem::swap(&mut self.row, &mut self.next);
         }
 
-        self.row.iter().copied().filter(|value| *value > NONE).max()
+        self.row[..length]
+            .iter()
+            .copied()
+            .filter(|value| *value > NONE)
+            .max()
     }
 }
 
@@ -181,24 +192,29 @@ fn score_bytes(
         return None;
     }
 
-    row.clear();
-    row.resize(name.len(), NONE);
-    next.clear();
-    next.resize(name.len(), NONE);
+    // The room is made once and used again, so looking at 50 000 names does
+    // not make 50 000 piles of rubbish.
+    let length = name.len();
+    if row.len() < length {
+        row.resize(length, NONE);
+    }
+    if next.len() < length {
+        next.resize(length, NONE);
+    }
 
-    for j in 0..name.len() {
-        if same_byte(query[0], name[j], smart_case) {
-            row[j] = GAP * j as i32
-                + MATCH
-                + place_byte(name, j)
-                + case_bonus_byte(query[0], name[j], smart_case);
-        }
+    // Every place gets a new value, so no old value can stay behind.
+    for j in 0..length {
+        row[j] = if same_byte(query[0], name[j], smart_case) {
+            GAP * j as i32 + MATCH + place_byte(name, j) + case_bonus_byte(query[0], name[j], smart_case)
+        } else {
+            NONE
+        };
     }
 
     for i in 1..query.len() {
         let mut running = NONE;
         let last = i == query.len() - 1;
-        for j in 0..name.len() {
+        for j in 0..length {
             if j > 0 && row[j - 1] > NONE {
                 let value = row[j - 1] - GAP * (j - 1) as i32;
                 if value > running {
@@ -211,7 +227,7 @@ fn score_bytes(
                 continue;
             }
 
-            let end = if last && j + 1 == name.len() { END } else { 0 };
+            let end = if last && j + 1 == length { END } else { 0 };
 
             let mut best = NONE;
             if running > NONE {
@@ -233,7 +249,11 @@ fn score_bytes(
         std::mem::swap(row, next);
     }
 
-    row.iter().copied().filter(|value| *value > NONE).max()
+    row[..length]
+        .iter()
+        .copied()
+        .filter(|value| *value > NONE)
+        .max()
 }
 
 /// Do the two bytes belong together?

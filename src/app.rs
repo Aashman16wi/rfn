@@ -1085,15 +1085,40 @@ impl App {
             let matches = self.score_in_parallel(&query, &candidates);
 
             // The best match first. Files that match just as well keep the
-            // order the user chose. The score and the place make the order
-            // complete, so the unstable sort gives the same answer as the
-            // stable one and is quicker with many names.
-            let mut matches = matches;
-            matches.sort_unstable_by(|left, right| {
-                right.0.cmp(&left.0).then_with(|| left.1.cmp(&right.1))
-            });
-
-            let matches: Vec<usize> = matches.into_iter().map(|(_, index)| index).collect();
+            // order the user chose.
+            //
+            // The score and the place are packed into one number, so the
+            // names can be put in order with a plain number sort, which is
+            // quicker than a sort that has to call a function for every
+            // pair. The big half holds the score with its sign turned
+            // around, so that the best score comes first, and the small
+            // half holds the place, so that files that match just as well
+            // keep the order the user chose.
+            let matches: Vec<usize> = if self.entries.len() > u32::MAX as usize {
+                // A folder with more than four billion files cannot happen
+                // in practice, but the place would not fit in the small
+                // half of the number, so the slow way is used.
+                let mut ordered = matches;
+                ordered.sort_by(|left, right| {
+                    right.0.cmp(&left.0).then_with(|| left.1.cmp(&right.1))
+                });
+                ordered.into_iter().map(|(_, index)| index).collect()
+            } else {
+                let mut keys: Vec<u64> = matches
+                    .iter()
+                    .map(|&(score, index)| {
+                        // The sign bit of a number decides whether it is
+                        // bigger or smaller than the other numbers. Turning
+                        // it around makes the numbers sort the right way.
+                        let flipped = !((score as u32) ^ 0x8000_0000);
+                        (u64::from(flipped) << 32) | index as u64
+                    })
+                    .collect();
+                keys.sort_unstable();
+                keys.iter()
+                    .map(|key| (*key & 0xffff_ffff) as usize)
+                    .collect()
+            };
             self.display = matches.clone();
             self.search_cache_query = query;
             self.search_cache_matches = matches;
@@ -4195,6 +4220,38 @@ async fn move_over(item: &QueueItem) -> std::result::Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_packed_order_is_the_same_as_the_order_with_a_function() {
+        // The matches are put in order with a number that has the score and
+        // the place packed into it. The answer has to be the same as the
+        // old way, that compared two numbers at a time.
+        let scores = [16i32, 16, -3, 0, 100, -100, i32::MIN / 8, i32::MAX / 8, 5, 5];
+        let matches: Vec<(i32, usize)> = scores
+            .iter()
+            .enumerate()
+            .map(|(index, &score)| (score, index))
+            .collect();
+
+        let mut wanted = matches.clone();
+        wanted.sort_by(|left, right| right.0.cmp(&left.0).then_with(|| left.1.cmp(&right.1)));
+
+        let mut keys: Vec<u64> = matches
+            .iter()
+            .map(|&(score, index)| {
+                let flipped = !((score as u32) ^ 0x8000_0000);
+                (u64::from(flipped) << 32) | index as u64
+            })
+            .collect();
+        keys.sort_unstable();
+        let got: Vec<usize> = keys
+            .iter()
+            .map(|key| (*key & 0xffff_ffff) as usize)
+            .collect();
+
+        let wanted: Vec<usize> = wanted.into_iter().map(|(_, index)| index).collect();
+        assert_eq!(wanted, got);
+    }
 
     #[test]
     fn a_pointer_inside_the_place_is_inside_it() {
