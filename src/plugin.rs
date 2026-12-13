@@ -252,16 +252,14 @@ pub fn log_path() -> PathBuf {
 
 /// A `~` at the start of a path is the home folder of the user.
 fn expand_tilde(text: &str) -> PathBuf {
-    if text == "~" {
-        if let Some(home) = dirs::home_dir() {
+    if text == "~"
+        && let Some(home) = dirs::home_dir() {
             return home;
         }
-    }
-    if let Some(rest) = text.strip_prefix("~/") {
-        if let Some(home) = dirs::home_dir() {
+    if let Some(rest) = text.strip_prefix("~/")
+        && let Some(home) = dirs::home_dir() {
             return home.join(rest);
         }
-    }
     PathBuf::from(text)
 }
 

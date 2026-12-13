@@ -78,11 +78,10 @@ pub fn render(
     // cursor has to be moved to the place it has inside the window.
     let mut window_state = ListState::default();
     *window_state.offset_mut() = 0;
-    if let Some(selected) = state.selected() {
-        if selected >= first && selected < last {
+    if let Some(selected) = state.selected()
+        && selected >= first && selected < last {
             window_state.select(Some(selected - first));
         }
-    }
 
     let list = List::new(items)
         .block(block)
@@ -147,7 +146,7 @@ pub fn render_parent(
             spans.push(Span::raw("  "));
 
             if show_icons {
-                let icon = crate::icons::get_icon(&entry.path, entry.file_type.clone(), true);
+                let icon = crate::icons::get_icon(&entry.path, entry.file_type, true);
                 spans.push(Span::styled(
                     format!("{icon} "),
                     Style::default().fg(if is_current {
@@ -181,11 +180,10 @@ pub fn render_parent(
 
     let mut window_state = ListState::default();
     *window_state.offset_mut() = 0;
-    if let Some(selected) = current_index {
-        if selected >= first && selected < last {
+    if let Some(selected) = current_index
+        && selected >= first && selected < last {
             window_state.select(Some(selected - first));
         }
-    }
 
     let list = List::new(items)
         .block(block)
@@ -228,7 +226,7 @@ fn row_style(
     ));
 
     let icon = if show_icons {
-        crate::icons::get_icon(&entry.path, entry.file_type.clone(), true)
+        crate::icons::get_icon(&entry.path, entry.file_type, true)
     } else {
         ""
     };

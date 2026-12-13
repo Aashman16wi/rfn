@@ -58,7 +58,7 @@ jobs:
 
       - name: Build
         run: |
-          cargo build --release --features "image-preview,pdf-preview,archive-preview" --target ${{ matrix.target }}
+          cargo build --release --target ${{ matrix.target }}
 
       - name: Package
         run: |

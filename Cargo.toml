@@ -59,7 +59,7 @@ trash = "5.4.0"
 libc = "0.2"
 
 [features]
-default = []
+default = ["image-preview", "pdf-preview", "archive-preview"]
 image-preview = []
 pdf-preview = []
 archive-preview = ["zip", "tar", "flate2", "xz2", "bzip2", "zstd"]

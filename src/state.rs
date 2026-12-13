@@ -128,7 +128,7 @@ fn decode_path(text: &str) -> PathBuf {
 pub fn state_dir() -> PathBuf {
     dirs::state_dir()
         .or_else(|| dirs::home_dir().map(|home| home.join(".local/state")))
-        .unwrap_or_else(|| std::env::temp_dir())
+        .unwrap_or_else(std::env::temp_dir)
         .join("rfn")
 }
 
@@ -199,7 +199,7 @@ fn read_settings(line: &str) -> Option<(PathBuf, FolderSettings)> {
 pub fn _trash_dir() -> PathBuf {
     dirs::data_local_dir()
         .or_else(|| dirs::home_dir().map(|home| home.join(".local/share")))
-        .unwrap_or_else(|| std::env::temp_dir())
+        .unwrap_or_else(std::env::temp_dir)
         .join("Trash")
 }
 
@@ -211,22 +211,20 @@ pub fn save(
 ) {
     let mut text = format!("active={active}\n");
     for tab in tabs {
-        if let Some(tab) = tab.to_str() {
-            if !tab.contains('\n') {
+        if let Some(tab) = tab.to_str()
+            && !tab.contains('\n') {
                 text.push_str("tab=");
                 text.push_str(tab);
                 text.push('\n');
             }
-        }
     }
     for bookmark in bookmarks {
-        if let Some(bookmark) = bookmark.to_str() {
-            if !bookmark.contains('\n') {
+        if let Some(bookmark) = bookmark.to_str()
+            && !bookmark.contains('\n') {
                 text.push_str("bookmark=");
                 text.push_str(bookmark);
                 text.push('\n');
             }
-        }
     }
     for (path, setting) in settings {
         text.push_str("setting=");

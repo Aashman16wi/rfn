@@ -98,7 +98,7 @@ pub fn sort_entries(
             crate::config::SortBy::Extension => a
                 .extension()
                 .unwrap_or("")
-                .cmp(&b.extension().unwrap_or(""))
+                .cmp(b.extension().unwrap_or(""))
                 .then_with(|| natural_cmp(&a.name, &b.name)),
         };
 

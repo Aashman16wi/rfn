@@ -52,11 +52,10 @@ pub async fn generate_preview(
     }
 
     if ext == "pdf" || mime == "application/pdf" {
-        if show_images {
-            if let Some(thumb) = make_thumbnail(&entry.path, ThumbKind::Pdf).await {
+        if show_images
+            && let Some(thumb) = make_thumbnail(&entry.path, ThumbKind::Pdf).await {
                 return Ok(PreviewContent::image(thumb));
             }
-        }
         return Ok(read_pdf_text(&entry.path).await);
     }
 
@@ -485,11 +484,10 @@ async fn make_thumbnail(path: &Path, kind: ThumbKind) -> Option<PathBuf> {
 fn thumb_target(path: &Path, kind: ThumbKind) -> PathBuf {
     let mut hasher = DefaultHasher::new();
     path.hash(&mut hasher);
-    if let Ok(modified) = std::fs::metadata(path).and_then(|meta| meta.modified()) {
-        if let Ok(age) = modified.duration_since(UNIX_EPOCH) {
+    if let Ok(modified) = std::fs::metadata(path).and_then(|meta| meta.modified())
+        && let Ok(age) = modified.duration_since(UNIX_EPOCH) {
             age.as_secs().hash(&mut hasher);
         }
-    }
     let prefix = match kind {
         ThumbKind::Svg => "svg",
         ThumbKind::Pdf => "pdf",

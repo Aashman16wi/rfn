@@ -5,8 +5,8 @@ previews for as many file types as I could wire up.
 
 ![rfn demo](rfn.gif)
 
-This is a personal project and a work in progress. It is not published on
-crates.io and there are no prebuilt binaries — build it from source.
+This is a personal project and a work in progress. Prebuilt binaries are
+available on the [releases page](https://github.com/Aashman16wi/rfn/releases).
 
 ```text
  rfn  ~ › projects › rfn                                                        12 items
@@ -100,7 +100,7 @@ in the config.
 ```bash
 git clone https://github.com/Aashman16wi/rfn
 cd rfn
-cargo build --release --features "image-preview,pdf-preview,archive-preview"
+cargo build --release
 ./target/release/rfn
 ```
 
@@ -115,6 +115,8 @@ To put it on your PATH manually:
 ```bash
 install -Dm755 target/release/rfn ~/.local/bin/rfn
 ```
+
+For a minimal build without preview features, use `cargo build --release --no-default-features`.
 
 Run `rfn /some/path` to start elsewhere. With no argument it opens your home
 directory.

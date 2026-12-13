@@ -176,13 +176,12 @@ pub fn render(
 }
 
 fn display_path(path: &std::path::Path) -> String {
-    if let Some(home) = dirs::home_dir() {
-        if let Ok(rest) = path.strip_prefix(&home) {
+    if let Some(home) = dirs::home_dir()
+        && let Ok(rest) = path.strip_prefix(&home) {
             if rest.as_os_str().is_empty() {
                 return "~".to_string();
             }
             return format!("~/{}", rest.display());
         }
-    }
     path.display().to_string()
 }

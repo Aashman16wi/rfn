@@ -23,7 +23,6 @@ use crossterm::{
     execute,
     terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
 };
-use dirs;
 use ratatui::backend::CrosstermBackend;
 use std::io;
 

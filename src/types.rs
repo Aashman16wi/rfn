@@ -15,7 +15,9 @@ pub enum FileType {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Default)]
 pub enum GitStatus {
+    #[default]
     Unmodified,
     Added,
     Modified,
@@ -27,11 +29,6 @@ pub enum GitStatus {
     Conflicted,
 }
 
-impl Default for GitStatus {
-    fn default() -> Self {
-        GitStatus::Unmodified
-    }
-}
 
 #[derive(Debug, Clone)]
 pub struct FileEntry {

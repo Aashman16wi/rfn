@@ -168,11 +168,10 @@ async fn run_jobs(jobs: Vec<Job>, merge: bool) -> TransferResult {
             Job::File { src, dst } => {
                 // A folder is in the way of a file. The folder is not
                 // thrown away, because a folder can hold a whole tree.
-                if let Ok(meta) = tokio::fs::symlink_metadata(&dst).await {
-                    if meta.is_dir() {
+                if let Ok(meta) = tokio::fs::symlink_metadata(&dst).await
+                    && meta.is_dir() {
                         return Err(format!("a folder is in the way of {}", dst.display()));
                     }
-                }
                 copy_file(&src, &dst).await?;
             }
             Job::Link { src, dst } => {

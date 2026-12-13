@@ -84,7 +84,7 @@ pub fn render(
     }
 
     if let Some(entry) = selected_entry {
-        let icon = crate::icons::get_icon(&entry.path, entry.file_type.clone(), true);
+        let icon = crate::icons::get_icon(&entry.path, entry.file_type, true);
         left.push(Span::styled(
             format!("{icon} "),
             Style::default().fg(crate::icons::icon_color(entry, colors)),

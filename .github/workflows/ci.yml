@@ -34,10 +34,10 @@ jobs:
             ${{ runner.os }}-cargo-
 
       - name: Build with all features
-        run: cargo build --release --features "image-preview,pdf-preview,archive-preview"
+        run: cargo build --release
 
       - name: Run unit tests
-        run: cargo test --features "image-preview,pdf-preview,archive-preview"
+        run: cargo test
 
       - name: Install binary for integration tests
         run: |
@@ -70,4 +70,4 @@ jobs:
       - name: Run cargo fmt
         run: cargo fmt --all -- --check
       - name: Run cargo clippy
-        run: cargo clippy --features "image-preview,pdf-preview,archive-preview" -- -D warnings
+        run: cargo clippy -- -D warnings

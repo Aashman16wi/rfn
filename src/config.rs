@@ -15,6 +15,7 @@ pub enum ConfigError {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
+#[derive(Default)]
 pub struct AppConfig {
     pub ui: UiConfig,
     pub behavior: BehaviorConfig,
@@ -238,18 +239,6 @@ pub struct KeyConfig {
     pub theme: Vec<String>,
 }
 
-impl Default for AppConfig {
-    fn default() -> Self {
-        Self {
-            ui: UiConfig::default(),
-            behavior: BehaviorConfig::default(),
-            preview: PreviewConfig::default(),
-            git: GitConfig::default(),
-            keys: KeyConfig::default(),
-            plugins: Vec::new(),
-        }
-    }
-}
 
 impl Default for UiConfig {
     fn default() -> Self {
@@ -505,7 +494,7 @@ impl AppConfig {
     /// Path of the user config file.
     pub fn config_path() -> std::path::PathBuf {
         config_dir()
-            .unwrap_or_else(|| std::env::temp_dir())
+            .unwrap_or_else(std::env::temp_dir)
             .join("rfn")
             .join("config.toml")
     }
