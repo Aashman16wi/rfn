@@ -200,7 +200,7 @@ fn theme_swatches(colors: &crate::config::ColorConfig) -> String {
                 "{}{} {}\x1b[0m",
                 ansi_fg(&colors.muted),
                 label,
-                format!("{}{}", ansi_fg(hex), "███")
+                format_args!("{}{}", ansi_fg(hex), "███")
             )
         })
         .collect::<Vec<_>>()

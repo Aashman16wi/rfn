@@ -14,6 +14,7 @@ use ratatui::{
 };
 use unicode_width::UnicodeWidthStr;
 
+#[allow(clippy::too_many_arguments)]
 pub fn render(
     frame: &mut Frame,
     area: Rect,
@@ -79,9 +80,11 @@ pub fn render(
     let mut window_state = ListState::default();
     *window_state.offset_mut() = 0;
     if let Some(selected) = state.selected()
-        && selected >= first && selected < last {
-            window_state.select(Some(selected - first));
-        }
+        && selected >= first
+        && selected < last
+    {
+        window_state.select(Some(selected - first));
+    }
 
     let list = List::new(items)
         .block(block)
@@ -181,9 +184,11 @@ pub fn render_parent(
     let mut window_state = ListState::default();
     *window_state.offset_mut() = 0;
     if let Some(selected) = current_index
-        && selected >= first && selected < last {
-            window_state.select(Some(selected - first));
-        }
+        && selected >= first
+        && selected < last
+    {
+        window_state.select(Some(selected - first));
+    }
 
     let list = List::new(items)
         .block(block)

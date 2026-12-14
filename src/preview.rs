@@ -52,10 +52,9 @@ pub async fn generate_preview(
     }
 
     if ext == "pdf" || mime == "application/pdf" {
-        if show_images
-            && let Some(thumb) = make_thumbnail(&entry.path, ThumbKind::Pdf).await {
-                return Ok(PreviewContent::image(thumb));
-            }
+        if show_images && let Some(thumb) = make_thumbnail(&entry.path, ThumbKind::Pdf).await {
+            return Ok(PreviewContent::image(thumb));
+        }
         return Ok(read_pdf_text(&entry.path).await);
     }
 
@@ -430,9 +429,8 @@ fn list_tar<R: std::io::Read>(reader: R) -> String {
     };
 
     let mut out = String::new();
-    let mut count = 0usize;
-    for entry in entries.flatten() {
-        if count >= MAX_ARCHIVE_ENTRIES {
+    for (i, entry) in entries.flatten().enumerate() {
+        if i >= MAX_ARCHIVE_ENTRIES {
             out.push_str("\n… truncated");
             break;
         }
@@ -442,7 +440,6 @@ fn list_tar<R: std::io::Read>(reader: R) -> String {
             .unwrap_or_else(|_| "?".to_string());
         let size = entry.header().size().ok().unwrap_or(0);
         out.push_str(&format!("{:>8}  {}\n", format_size(size), name));
-        count += 1;
     }
 
     if out.is_empty() {
@@ -485,9 +482,10 @@ fn thumb_target(path: &Path, kind: ThumbKind) -> PathBuf {
     let mut hasher = DefaultHasher::new();
     path.hash(&mut hasher);
     if let Ok(modified) = std::fs::metadata(path).and_then(|meta| meta.modified())
-        && let Ok(age) = modified.duration_since(UNIX_EPOCH) {
-            age.as_secs().hash(&mut hasher);
-        }
+        && let Ok(age) = modified.duration_since(UNIX_EPOCH)
+    {
+        age.as_secs().hash(&mut hasher);
+    }
     let prefix = match kind {
         ThumbKind::Svg => "svg",
         ThumbKind::Pdf => "pdf",

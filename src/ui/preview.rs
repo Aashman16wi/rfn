@@ -37,17 +37,18 @@ pub fn render(
     let muted = parse_color(&colors.muted);
 
     if content.preview_type == PreviewType::Image
-        && let Some(protocol) = protocol {
-            // Zoomed in: crop the picture so the detail is bigger than the
-            // pane. Zoomed out: fit the whole picture.
-            let resize = if zoom >= 1.05 {
-                Resize::Crop(None)
-            } else {
-                Resize::Fit(None)
-            };
-            frame.render_stateful_widget(StatefulImage::new().resize(resize), inner, protocol);
-            return inner;
-        }
+        && let Some(protocol) = protocol
+    {
+        // Zoomed in: crop the picture so the detail is bigger than the
+        // pane. Zoomed out: fit the whole picture.
+        let resize = if zoom >= 1.05 {
+            Resize::Crop(None)
+        } else {
+            Resize::Fit(None)
+        };
+        frame.render_stateful_widget(StatefulImage::new().resize(resize), inner, protocol);
+        return inner;
+    }
 
     // Only text previews scroll
     let text = match content.preview_type {

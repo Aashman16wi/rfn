@@ -212,19 +212,21 @@ pub fn save(
     let mut text = format!("active={active}\n");
     for tab in tabs {
         if let Some(tab) = tab.to_str()
-            && !tab.contains('\n') {
-                text.push_str("tab=");
-                text.push_str(tab);
-                text.push('\n');
-            }
+            && !tab.contains('\n')
+        {
+            text.push_str("tab=");
+            text.push_str(tab);
+            text.push('\n');
+        }
     }
     for bookmark in bookmarks {
         if let Some(bookmark) = bookmark.to_str()
-            && !bookmark.contains('\n') {
-                text.push_str("bookmark=");
-                text.push_str(bookmark);
-                text.push('\n');
-            }
+            && !bookmark.contains('\n')
+        {
+            text.push_str("bookmark=");
+            text.push_str(bookmark);
+            text.push('\n');
+        }
     }
     for (path, setting) in settings {
         text.push_str("setting=");

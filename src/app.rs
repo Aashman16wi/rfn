@@ -406,25 +406,24 @@ impl App {
         app.refresh();
         app.tabs.push(app.snapshot());
 
-        if restore_tabs
-            && let Some(saved) = saved {
-                let mut restored = Vec::new();
-                for path in &saved.tabs {
-                    if path.is_dir() {
-                        // The folder of a tab is read when the tab is
-                        // opened, so the window shows up right away instead
-                        // of after every folder has been read.
-                        restored.push(app.tab_for(path.clone()));
-                    }
+        if restore_tabs && let Some(saved) = saved {
+            let mut restored = Vec::new();
+            for path in &saved.tabs {
+                if path.is_dir() {
+                    // The folder of a tab is read when the tab is
+                    // opened, so the window shows up right away instead
+                    // of after every folder has been read.
+                    restored.push(app.tab_for(path.clone()));
                 }
-                if !restored.is_empty() {
-                    app.tabs = restored;
-                    app.active_tab = saved.active.min(app.tabs.len() - 1);
-                    app.restore_active_tab();
-                    app.refresh();
-                }
-                app.bookmarks = saved.bookmarks;
             }
+            if !restored.is_empty() {
+                app.tabs = restored;
+                app.active_tab = saved.active.min(app.tabs.len() - 1);
+                app.restore_active_tab();
+                app.refresh();
+            }
+            app.bookmarks = saved.bookmarks;
+        }
 
         // The plugins are told where rfn starts. The file on the screen is
         // told with a `select` event once the folder is read, so a plugin
@@ -824,16 +823,15 @@ impl App {
                 return;
             }
 
-            if git_enabled
-                && let Some(root) = find_git_root(&path) {
-                    let statuses = get_git_status(&root).await.unwrap_or_default();
-                    let _ = tx.send(LoadResult::Git {
-                        generation,
-                        path,
-                        root,
-                        statuses,
-                    });
-                }
+            if git_enabled && let Some(root) = find_git_root(&path) {
+                let statuses = get_git_status(&root).await.unwrap_or_default();
+                let _ = tx.send(LoadResult::Git {
+                    generation,
+                    path,
+                    root,
+                    statuses,
+                });
+            }
         });
     }
 
@@ -1026,7 +1024,7 @@ impl App {
         }
 
         // Newest first.
-        rows.sort_by(|left, right| right.0.time_deleted.cmp(&left.0.time_deleted));
+        rows.sort_by_key(|(item, _)| std::cmp::Reverse(item.time_deleted));
 
         for (item, entry) in rows {
             self.trash_items.push(item);
@@ -1271,27 +1269,25 @@ impl App {
             // draws the window.
             let mut picture: Option<image::DynamicImage> = None;
             if content.preview_type == PreviewType::Image
-                && let Some(image_path) = content.image_path.clone() {
-                    let decoded = tokio::task::spawn_blocking(move || {
-                        let reader =
-                            image::ImageReader::open(&image_path)?.with_guessed_format()?;
-                        let picture = reader.decode()?;
-                        Ok::<_, anyhow::Error>(zoom_image(picture, zoom))
-                    })
-                    .await;
+                && let Some(image_path) = content.image_path.clone()
+            {
+                let decoded = tokio::task::spawn_blocking(move || {
+                    let reader = image::ImageReader::open(&image_path)?.with_guessed_format()?;
+                    let picture = reader.decode()?;
+                    Ok::<_, anyhow::Error>(zoom_image(picture, zoom))
+                })
+                .await;
 
-                    match decoded {
-                        Ok(Ok(decoded_picture)) => picture = Some(decoded_picture),
-                        Ok(Err(error)) => {
-                            content =
-                                PreviewContent::text(format!("Cannot decode image\n\n{error}"));
-                        }
-                        Err(error) => {
-                            content =
-                                PreviewContent::text(format!("Cannot decode image\n\n{error}"));
-                        }
+                match decoded {
+                    Ok(Ok(decoded_picture)) => picture = Some(decoded_picture),
+                    Ok(Err(error)) => {
+                        content = PreviewContent::text(format!("Cannot decode image\n\n{error}"));
+                    }
+                    Err(error) => {
+                        content = PreviewContent::text(format!("Cannot decode image\n\n{error}"));
                     }
                 }
+            }
 
             let _ = tx.send(LoadResult::Preview {
                 generation,
@@ -1425,11 +1421,12 @@ impl App {
                     match (characters.next(), characters.next()) {
                         (Some(key), None) => {
                             if let Some(previous) = self.plugins.bind(index, key)
-                                && previous != index {
-                                    self.notice = Some(format!(
-                                        "Plugin: the key {key} was taken from another plugin"
-                                    ));
-                                }
+                                && previous != index
+                            {
+                                self.notice = Some(format!(
+                                    "Plugin: the key {key} was taken from another plugin"
+                                ));
+                            }
                         }
                         _ => {
                             self.notice = Some("Plugin: a key has to be one character".to_string());
@@ -1557,9 +1554,10 @@ impl App {
 
     fn toggle_mark(&mut self) {
         if let Some(path) = self.selected_entry().map(|entry| entry.path.clone())
-            && !self.marked.insert(path.clone()) {
-                self.marked.remove(&path);
-            }
+            && !self.marked.insert(path.clone())
+        {
+            self.marked.remove(&path);
+        }
     }
 
     fn clear_marks(&mut self) {
@@ -1964,16 +1962,17 @@ impl App {
                 // A key that a plugin took is given to the plugin before the
                 // keys of the user are looked at, so the plugin can use a key
                 // that rfn would otherwise use.
-                if self.mode == AppMode::Normal && !self.help_visible
-                    && let crossterm::event::KeyCode::Char(character) = key.code {
-                        let plain = key.modifiers.is_empty()
-                            || key.modifiers == crossterm::event::KeyModifiers::SHIFT;
-                        if plain
-                            && let Some(index) = self.plugins.key_owner(character) {
-                                self.send_plugin_key(index, character);
-                                return Ok(());
-                            }
+                if self.mode == AppMode::Normal
+                    && !self.help_visible
+                    && let crossterm::event::KeyCode::Char(character) = key.code
+                {
+                    let plain = key.modifiers.is_empty()
+                        || key.modifiers == crossterm::event::KeyModifiers::SHIFT;
+                    if plain && let Some(index) = self.plugins.key_owner(character) {
+                        self.send_plugin_key(index, character);
+                        return Ok(());
                     }
+                }
 
                 if self.help_visible {
                     self.handle_help(key).await?;
@@ -3422,10 +3421,9 @@ impl App {
                     }
                 }
             }
-            KeyCode::Delete | KeyCode::Char('d')
-                if self.selected_trash_item().is_some() => {
-                    self.mode = AppMode::ConfirmPurge;
-                }
+            KeyCode::Delete | KeyCode::Char('d') if self.selected_trash_item().is_some() => {
+                self.mode = AppMode::ConfirmPurge;
+            }
             _ => {}
         }
         Ok(())
@@ -3740,19 +3738,22 @@ impl App {
             }
             KeyCode::Char('u') => {
                 if let Some(index) = self.queue_state.selected()
-                    && index > 0 && index < self.queue.len() {
-                        self.queue.swap(index, index - 1);
-                        self.queue_state.select(Some(index - 1));
-                        save_queue(&self.queue);
-                    }
+                    && index > 0
+                    && index < self.queue.len()
+                {
+                    self.queue.swap(index, index - 1);
+                    self.queue_state.select(Some(index - 1));
+                    save_queue(&self.queue);
+                }
             }
             KeyCode::Char('o') => {
                 if let Some(index) = self.queue_state.selected()
-                    && index + 1 < self.queue.len() {
-                        self.queue.swap(index, index + 1);
-                        self.queue_state.select(Some(index + 1));
-                        save_queue(&self.queue);
-                    }
+                    && index + 1 < self.queue.len()
+                {
+                    self.queue.swap(index, index + 1);
+                    self.queue_state.select(Some(index + 1));
+                    save_queue(&self.queue);
+                }
             }
             _ => {}
         }
@@ -3821,23 +3822,25 @@ impl App {
             }
             KeyCode::Char('d') => {
                 if let Some(index) = self.bookmark_state.selected()
-                    && index < self.bookmarks.len() {
-                        self.bookmarks.remove(index);
-                        self.notice = Some("Bookmark removed".to_string());
-                    }
+                    && index < self.bookmarks.len()
+                {
+                    self.bookmarks.remove(index);
+                    self.notice = Some("Bookmark removed".to_string());
+                }
                 self.fix_bookmark_selection();
             }
             KeyCode::Enter => {
                 if let Some(index) = self.bookmark_state.selected()
-                    && let Some(path) = self.bookmarks.get(index).cloned() {
-                        self.mode = AppMode::Normal;
-                        self.clear_marks();
-                        self.current_path = path;
-                        self.search_query.clear();
-                        self.clear_listing();
-                        self.refresh();
-                        return Ok(());
-                    }
+                    && let Some(path) = self.bookmarks.get(index).cloned()
+                {
+                    self.mode = AppMode::Normal;
+                    self.clear_marks();
+                    self.current_path = path;
+                    self.search_query.clear();
+                    self.clear_listing();
+                    self.refresh();
+                    return Ok(());
+                }
                 self.mode = AppMode::Normal;
             }
             _ => {}
@@ -4006,9 +4009,10 @@ fn is_text_file(entry: &FileEntry) -> bool {
 
 fn dir_title(path: &Path) -> String {
     if let Some(home) = dirs::home_dir()
-        && path == home {
-            return "~".to_string();
-        }
+        && path == home
+    {
+        return "~".to_string();
+    }
     if path.parent().is_none() {
         return "/".to_string();
     }

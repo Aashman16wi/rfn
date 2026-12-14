@@ -14,8 +14,7 @@ pub enum FileType {
     Unknown,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum GitStatus {
     #[default]
     Unmodified,
@@ -28,7 +27,6 @@ pub enum GitStatus {
     Ignored,
     Conflicted,
 }
-
 
 #[derive(Debug, Clone)]
 pub struct FileEntry {

@@ -239,7 +239,6 @@ pub struct KeyConfig {
     pub theme: Vec<String>,
 }
 
-
 impl Default for UiConfig {
     fn default() -> Self {
         Self {
@@ -399,7 +398,27 @@ impl ColorConfig {
 
 impl Default for ColorConfig {
     fn default() -> Self {
-        Self::preset("tokyo-night").expect("tokyo-night preset exists")
+        Self::preset("tokyo-night").unwrap_or_else(|| Self {
+            bg: "#1a1b26".into(),
+            fg: "#c0caf5".into(),
+            muted: "#565f89".into(),
+            accent: "#7aa2f7".into(),
+            border: "#414868".into(),
+            topbar_bg: "#1a1b26".into(),
+            status_bg: "#1a1b26".into(),
+            selected_bg: "#3d59a1".into(),
+            selected_fg: "#c0caf5".into(),
+            dir: "#7aa2f7".into(),
+            file: "#c0caf5".into(),
+            symlink: "#bb9af7".into(),
+            exec: "#9ece6a".into(),
+            git_added: "#9ece6a".into(),
+            git_modified: "#e0af68".into(),
+            git_deleted: "#f7768e".into(),
+            git_untracked: "#ff9e64".into(),
+            git_ignored: "#565f89".into(),
+            preview_bg: "#16161e".into(),
+        })
     }
 }
 
@@ -651,6 +670,6 @@ impl AppConfig {
     }
 
     pub fn generate_default() -> String {
-        toml::to_string_pretty(&Self::default()).unwrap()
+        toml::to_string_pretty(&Self::default()).unwrap_or_else(|_| String::new())
     }
 }

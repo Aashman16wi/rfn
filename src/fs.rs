@@ -9,7 +9,6 @@ use tokio::task;
 
 pub async fn read_dir(path: &Path, show_hidden: bool) -> Result<Vec<FileEntry>> {
     let path = path.to_path_buf();
-    let show_hidden = show_hidden;
 
     task::spawn_blocking(move || {
         let mut entries = Vec::new();
@@ -165,6 +164,7 @@ pub fn natural_cmp(left: &str, right: &str) -> std::cmp::Ordering {
 
 /// Walks through a name and gives the characters in small letters.
 #[derive(Clone)]
+#[allow(clippy::type_complexity)]
 struct NameChars<'a> {
     chars: std::iter::Peekable<std::iter::Map<std::str::Chars<'a>, fn(char) -> char>>,
 }
