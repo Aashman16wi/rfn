@@ -446,6 +446,3 @@ spacing and the order of the sections are left alone.
 All features measured at commit ddfd08f. Binary size is release build with all
 features. Startup is median of 10 cold runs on a 2023 laptop.
 
-## License
-
-MIT OR Apache-2.0.
