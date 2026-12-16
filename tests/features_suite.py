@@ -36,6 +36,18 @@ def record(name, ok, detail=""):
     print(f"{'PASS' if ok else 'FAIL'}  {name}" + (f"  -- {detail}" if detail and not ok else ""))
 
 
+def user_home():
+    """The environment for a program that is not the app itself.
+
+    The home folder of the test is used, and XDG_CONFIG_HOME is taken
+    away: a machine that has it set would put the config file somewhere
+    else than the test looks for it.
+    """
+    environment = {**os.environ, "HOME": ROOT}
+    environment.pop("XDG_CONFIG_HOME", None)
+    return environment
+
+
 class App:
     def __init__(self, path=None, env=None, cols=None, rows=None):
         self.buffer = bytearray()
@@ -288,7 +300,7 @@ def main():
 
     # ------------------------------------------------------ theme on cli
     result = subprocess.run([RFN, "--theme", "nord"], capture_output=True,
-                            env={**os.environ, "HOME": ROOT})
+                            env=user_home())
     record("--theme exits 0", result.returncode == 0, result.stderr.decode())
     if os.path.exists(CONFIG):
         with open(CONFIG) as handle:
@@ -589,7 +601,7 @@ def main():
         handle.write(user_config)
 
     result = subprocess.run([RFN, "--theme", "nord"], capture_output=True,
-                            env={**os.environ, "HOME": ROOT})
+                            env=user_home())
     record("--theme exits 0", result.returncode == 0, result.stderr.decode())
     with open(CONFIG) as handle:
         saved = handle.read()
