@@ -7,6 +7,7 @@ Every check prints PASS/FAIL and the script exits non-zero if anything failed.
 
 import os
 import pty
+import re
 import select
 import shutil
 import signal
@@ -719,6 +720,216 @@ def main():
     time.sleep(1.5)
     record("the marked files are gone", not os.listdir(base), str(os.listdir(base)))
     record("the app says what it did", "Moved 6 items" in app.text(), app.text()[-300:])
+    app.close()
+
+    # ------------------------------------------------------ jump to a path
+    base = tree("jump", files=[("one.txt", "1")], dirs=["inside"])
+    app = App(base)
+    app.key(b":")
+    time.sleep(0.4)
+    record("the path prompt opens", "Go to path" in app.status(), app.status())
+
+    app.key(b"/does/not/exist")
+    app.key(b"\r")
+    time.sleep(0.5)
+    record("a path that is not there is named", "There is no" in app.text(),
+           app.text()[-300:])
+    record("the prompt stays open", "Go to path" in app.status(), app.status())
+
+    app.key(b"\x1b")
+    time.sleep(0.3)
+    record("escape closes the path prompt", "Go to path" not in app.status())
+
+    app.key(b":")
+    time.sleep(0.3)
+    app.key(f"{base}/inside".encode())
+    app.key(b"\r")
+    time.sleep(0.8)
+    record("the path is opened", "inside" in app.screen().display[0], app.screen().display[0])
+    app.close()
+
+    # ----------------------------------------------------------- the mode
+    base = tree("mode", files=[("notes.txt", "hello")])
+    os.chmod(f"{base}/notes.txt", 0o644)
+    app = App(base)
+    app.key(b"C")
+    time.sleep(0.4)
+    record("the permissions prompt opens", "Permissions" in app.status(), app.status())
+    record("the permissions are shown in words", "rw-r--r--" in app.status(), app.status())
+    record("the mode of the file is in the prompt", "644" in app.status(), app.status())
+
+    # A mode that is not a mode is refused, and the prompt stays open.
+    app.key(b"9")
+    app.key(b"\r")
+    time.sleep(0.4)
+    record("a mode that is not a mode is refused", "not a mode" in app.text(), app.text()[-300:])
+    record("the prompt stays open after a bad mode", "Permissions" in app.status())
+
+    app.key(b"\x7f" * 3)
+    app.key(b"600")
+    app.key(b"\r")
+    time.sleep(0.8)
+    mode = os.stat(f"{base}/notes.txt").st_mode & 0o777
+    record("the mode of the file is changed", mode == 0o600, oct(mode))
+    record("the app says what it did", "is now" in app.text(), app.text()[-300:])
+    app.close()
+
+    # --------------------------------------------------------- sort by type
+    base = tree("sorting", files=[("b.txt", "b"), ("a.txt", "a")], dirs=["folder"])
+    app = App(base)
+    app.key(b"s" * 4)
+    time.sleep(0.6)
+    record("the files can be sorted by type", "type" in app.status(), app.status())
+
+    # The folders can be put last, and every folder keeps that answer.
+    app.key(b"D")
+    time.sleep(0.6)
+    record("the folders can be put last", "dirs last" in app.status(), app.status())
+    pane = app.pane()
+    record("the folders come after the files",
+           pane.find("a.txt") < pane.find("folder"), pane)
+    app.close()
+
+    # ---------------------------------------------------------- hex preview
+    base = tree("binary")
+    with open(f"{base}/blob.bin", "wb") as handle:
+        handle.write(bytes(range(256)))
+    app = App(base)
+    time.sleep(0.8)
+    record("a binary file is shown as bytes", "00000000" in app.text(), app.text()[-400:])
+    record("the bytes are shown in the right order", "00 01 02 03" in app.text(),
+           app.text()[-400:])
+    record("the letters behind the bytes are shown", "|................|" in app.text(),
+           app.text()[-400:])
+
+    # The list of bytes can be scrolled, like a text file.
+    app.key(b"J")
+    time.sleep(0.5)
+    record("the list of bytes can be scrolled", "00000050" in app.text(),
+           app.text()[-400:])
+    app.close()
+
+    # --------------------------------------------------------- extract
+    base = tree("extract")
+    work = os.path.join(base, "work")
+    os.makedirs(work, exist_ok=True)
+    with open(f"{work}/inside.txt", "w") as handle:
+        handle.write("inside")
+    subprocess.run(["tar", "czf", f"{base}/bundle.tar.gz", "-C", work, "inside.txt"],
+                   check=True)
+    shutil.rmtree(work)
+    app = App(base)
+    app.key(b"e")
+    time.sleep(1.5)
+    record("the archive is unpacked", os.path.isdir(f"{base}/bundle"),
+           str(os.listdir(base)))
+    record("the content of the archive is there",
+           os.path.exists(f"{base}/bundle/inside.txt"))
+    record("the app says where it went", "was unpacked into" in app.text(),
+           app.text()[-300:])
+
+    # A folder that is already there is never filled up.
+    app.key(b"e")
+    time.sleep(1.5)
+    record("a folder that is there is not touched",
+           "already there" in app.text(), app.text()[-300:])
+    app.close()
+
+    # ------------------------------------------------------- empty trash
+    base = tree("trash-empty", files=[("gone.txt", "bye")])
+    app = App(base)
+    app.key(b"d")
+    time.sleep(0.4)
+    app.key(b"y")
+    time.sleep(1.2)
+    app.key(b"T")
+    time.sleep(1.0)
+    record("the trash browser opens", app.has("trash"), app.text()[-300:])
+
+    # The top bar counts the items of the trash, so it is read before the
+    # question is asked.
+    bar = re.search(r"(\d+) items", app.screen().display[0])
+
+    app.key(b"E")
+    time.sleep(0.6)
+    _, _, box_text = popup_box(app.screen(), "Empty trash")
+    # The trash holds what other checks put there as well, so the number is
+    # not known here. What matters is that a number is shown and that it
+    # agrees with the list.
+    match = re.search(r"Delete (\d+) items? permanently", box_text)
+    record("the empty trash box counts the items", match is not None, box_text)
+    if match and bar:
+        record("the number in the box is the number of the items",
+               int(bar.group(1)) == int(match.group(1)),
+               f"box says {match.group(1)}, bar says {bar.group(1)}")
+    record("the empty trash box says it cannot be undone",
+           "cannot be undone" in box_text, box_text)
+
+    app.key(b"\x1b")
+    time.sleep(0.4)
+    record("escape keeps the items in the trash", app.has("gone.txt"), app.text()[-300:])
+
+    app.key(b"E")
+    time.sleep(0.5)
+    app.key(b"y")
+    time.sleep(1.5)
+    record("the trash is empty now", not app.has("gone.txt"), app.text()[-300:])
+    record("the app says what it did", "from the trash" in app.text(), app.text()[-300:])
+    app.close()
+
+    # --------------------------------------------------- the parent column
+    base = tree("parent", files=[("one.txt", "1")])
+    app = App(base)
+    record("the parent column is there", len(pane_corners(app.screen())) == 3,
+           str(pane_corners(app.screen())))
+    app.key(b"\x02")
+    time.sleep(0.6)
+    record("the parent column can be hidden", len(pane_corners(app.screen())) == 2,
+           str(pane_corners(app.screen())))
+    app.key(b"\x02")
+    time.sleep(0.6)
+    record("the parent column comes back", len(pane_corners(app.screen())) == 3,
+           str(pane_corners(app.screen())))
+    app.close()
+
+    # ---------------------------------------------------- the queue progress
+    base = tree("queue-progress")
+    source = os.path.join(base, "source")
+    os.makedirs(source, exist_ok=True)
+    # Many small files, so the copy takes a moment and the progress is
+    # really there to be seen.
+    for index in range(12000):
+        with open(os.path.join(source, f"f{index:05d}.bin"), "wb") as handle:
+            handle.write(b"x" * 8192)
+    target = os.path.join(base, "target")
+    os.makedirs(target, exist_ok=True)
+
+    app = App(base)
+    # The cursor is on the first entry, which is the folder "source".
+    app.key(b"y")
+    time.sleep(0.5)
+    app.key(f":{target}\r".encode())
+    time.sleep(0.8)
+    # The paste and the queue manager come right after each other. The keys
+    # are written straight to the terminal, so the test does not wait for
+    # the copy to be quiet before it looks at the screen.
+    os.write(app.fd, b"pQ")
+
+    # The queue is looked at until the task is done or the time is up.
+    percent = None
+    row = ""
+    for _ in range(200):
+        app.drain(0.05)
+        rows = app.screen().display
+        row = rows[2] if len(rows) > 2 else ""
+        found = re.search(r"(\d+)% ", row)
+        if found:
+            percent = found.group(1)
+            break
+        if "DONE" in row:
+            break
+    record("the queue says how far the copy is", percent is not None, row)
+    record("the copy is in the queue", "COPY" in row, row)
     app.close()
 
     # ------------------------------------------------------ git status
