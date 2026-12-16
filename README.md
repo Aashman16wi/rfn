@@ -516,6 +516,14 @@ spacing and the order of the sections are left alone.
   it follows `.gitignore` like ripgrep does.
 - The mouse has no right click and no drag. A file is picked with one click
   and opened with two.
+- There is no undo yet: a copy, a rename or a delete cannot be taken back.
+  A delete that goes to the trash can be restored from the trash browser.
+- There is no list of the folders that were visited, so a folder that was
+  open a moment ago has to be typed again.
+- There is no way to make a link to a file.
+- The plugins can notify, change the folder, move the cursor, run a command
+  and take a key. They cannot read the files of the folder or change the
+  way the files are shown.
 - Renaming or creating a file never overwrites an existing one: rfn refuses
   and tells you, instead of replacing the old file.
 - The UI is designed for terminals at least 100 columns wide; narrower
