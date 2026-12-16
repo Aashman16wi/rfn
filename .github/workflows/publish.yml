@@ -1,0 +1,37 @@
+name: Publish to crates.io
+
+# The release workflow puts the programs on the release page. This workflow
+# puts the same version on crates.io, so `cargo install rfn` gives the newest
+# program.
+#
+# Before the first release, a token has to be added in the settings of the
+# repository under "Secrets and variables" → "Actions" → "New repository
+# secret":
+#
+#   name: CARGO_REGISTRY_TOKEN
+#   value: the token from https://crates.io/settings/tokens
+#
+# Without the secret this workflow fails, and nothing is published to
+# crates.io. The release page still gets its programs.
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish to crates.io
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@1.100.1
+
+      - name: Publish
+        run: cargo publish --locked
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}

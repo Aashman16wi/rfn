@@ -1,0 +1,9 @@
+# The version of Rust that rfn is built and checked with.
+#
+# A new stable release can make a build that was green turn red without a
+# single line of the program changing. The version is pinned, so the program
+# that is built here is the same as the one that the checks and the release
+# workflow build.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]

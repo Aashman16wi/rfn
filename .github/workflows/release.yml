@@ -1,5 +1,10 @@
 name: Release
 
+# A release is made by pushing a tag that says the version, for example
+# v0.2.0. The tag has to say the same version as Cargo.toml, the checks have
+# to be green, and only then are the programs built and put on the release
+# page.
+
 on:
   push:
     tags:
@@ -8,11 +13,97 @@ on:
 permissions:
   contents: write
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
+  check:
+    name: Check the tag and the program
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq librsvg2-dev poppler-utils libssl-dev pkg-config
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@1.100.1
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+            ${{ runner.os }}-cargo-
+
+      - name: The tag has to say the version of Cargo.toml
+        run: |
+          # Cargo.toml is the one place where the version is written down.
+          # A tag that says something else would put a release on the page
+          # that does not match the program inside it.
+          VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          TAG="${GITHUB_REF_NAME#v}"
+          echo "the tag says $TAG, Cargo.toml says $VERSION"
+          if [ "$TAG" != "$VERSION" ]; then
+            echo "::error::the tag v$TAG does not match the version $VERSION in Cargo.toml"
+            exit 1
+          fi
+
+      - name: The changelog has to know the version
+        run: |
+          VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if ! grep -q "^## $VERSION" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no section for $VERSION"
+            exit 1
+          fi
+
+      - name: Build with all features
+        run: cargo build --release
+
+      - name: Run unit tests
+        run: cargo test
+
+      - name: Run cargo fmt
+        run: cargo fmt --all -- --check
+
+      - name: Run cargo clippy
+        run: cargo clippy -- -D warnings
+
+      - name: Install the tools for the terminal tests
+        run: |
+          # The terminal tests need pyte. Newer Ubuntu images do not let
+          # pip touch the system Python, so the flag is given when it is
+          # needed.
+          python3 -m pip install --upgrade --user pyte \
+            || python3 -m pip install --upgrade --user --break-system-packages pyte
+
+      - name: Run the terminal tests
+        run: |
+          export RFN_BIN="${GITHUB_WORKSPACE}/target/release/rfn"
+          python3 tests/pty_suite.py
+          python3 tests/edge_suite.py
+          python3 tests/features_suite.py
+          python3 tests/scroll_suite.py
+        timeout-minutes: 20
+
   build:
     name: Build ${{ matrix.target }}
+    needs: check
     runs-on: ${{ matrix.os }}
     strategy:
+      # One broken target should not hide the result of the other ones.
+      fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
@@ -21,14 +112,14 @@ jobs:
           - os: macos-latest
             target: x86_64-apple-darwin
             artifact: rfn-x86_64-apple-darwin
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            artifact: rfn-x86_64-pc-windows-msvc
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            artifact: rfn-aarch64-apple-darwin
     steps:
       - uses: actions/checkout@v4
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@1.100.1
         with:
           targets: ${{ matrix.target }}
 
@@ -49,7 +140,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq librsvg2-dev poppler-utils libssl-dev pkg-config gcc-aarch64-linux-gnu
+          sudo apt-get install -y -qq librsvg2-dev poppler-utils libssl-dev pkg-config
 
       - name: Install system dependencies (macOS)
         if: runner.os == 'macOS'
@@ -61,15 +152,18 @@ jobs:
 
       - name: Build
         run: |
-          cargo build --release --target ${{ matrix.target }}
+          cargo build --release --locked --target ${{ matrix.target }}
 
       - name: Package
         run: |
           BIN=target/${{ matrix.target }}/release/rfn
-          if [ "${{ matrix.target }}" = "x86_64-pc-windows-msvc" ]; then BIN=${BIN}.exe; fi
+          # The name of the file has no version in it, so the link
+          # releases/latest/download/<name> keeps working for every
+          # version that comes after this one.
           mkdir -p dist/${{ matrix.artifact }}
           cp $BIN dist/${{ matrix.artifact }}/
           cp README.md dist/${{ matrix.artifact }}/
+          cp CHANGELOG.md dist/${{ matrix.artifact }}/
           cp LICENSE.md dist/${{ matrix.artifact }}/ 2>/dev/null || true
           cd dist && tar -czf ${{ matrix.artifact }}.tar.gz ${{ matrix.artifact }}
 
@@ -92,7 +186,10 @@ jobs:
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ github.ref_name }}
+          name: rfn ${{ github.ref_name }}
           files: dist/*.tar.gz
+          fail_on_unmatched_files: true
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -20,6 +20,11 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq librsvg2-dev poppler-utils libssl-dev pkg-config
 
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@1.100.1
+        with:
+          components: rustfmt, clippy
+
       - name: Cache cargo
         uses: actions/cache@v4
         with:
@@ -29,8 +34,9 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
           restore-keys: |
+            ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
             ${{ runner.os }}-cargo-
 
       - name: Build with all features
@@ -39,34 +45,46 @@ jobs:
       - name: Run unit tests
         run: cargo test
 
-      - name: Install binary for integration tests
+      - name: Install the tools for the terminal tests
         run: |
-          mkdir -p /home/runner/.local/bin
-          cp target/release/rfn /home/runner/.local/bin/rfn
-          chmod +x /home/runner/.local/bin/rfn
-        env:
-          PATH: /home/runner/.local/bin:${{ env.PATH }}
+          # The terminal tests need pyte. Newer Ubuntu images do not let
+          # pip touch the system Python, so the flag is given when it is
+          # needed.
+          python3 -m pip install --upgrade --user pyte \
+            || python3 -m pip install --upgrade --user --break-system-packages pyte
 
       - name: Run PTY tests
         run: python3 tests/pty_suite.py
+        env:
+          RFN_BIN: ${{ github.workspace }}/target/release/rfn
         timeout-minutes: 10
 
       - name: Run edge tests
         run: python3 tests/edge_suite.py
+        env:
+          RFN_BIN: ${{ github.workspace }}/target/release/rfn
         timeout-minutes: 5
 
       - name: Run features tests
         run: python3 tests/features_suite.py
+        env:
+          RFN_BIN: ${{ github.workspace }}/target/release/rfn
         timeout-minutes: 5
 
       - name: Run scroll tests
         run: python3 tests/scroll_suite.py
+        env:
+          RFN_BIN: ${{ github.workspace }}/target/release/rfn
         timeout-minutes: 5
 
   clippy-and-fmt:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@1.100.1
+        with:
+          components: rustfmt, clippy
       - name: Run cargo fmt
         run: cargo fmt --all -- --check
       - name: Run cargo clippy
