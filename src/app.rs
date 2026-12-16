@@ -191,8 +191,16 @@ pub struct App {
     git_root: Option<PathBuf>,
 
     mode: AppMode,
+    /// The mode the user was in before a question was asked.
+    ///
+    /// A question that is answered with "no" puts the user back where they
+    /// came from, so a cancel in the visual mode does not take the marks
+    /// away.
+    confirm_return_mode: AppMode,
     overwrite_count: usize,
     theme_index: usize,
+    /// The first theme of the list that is on the screen.
+    theme_scroll: usize,
     bookmark_state: ratatui::widgets::ListState,
     search_query: String,
     /// The places where the text was found, when a search inside the files
@@ -336,8 +344,10 @@ impl App {
             git_statuses: Vec::new(),
             git_root: None,
             mode: AppMode::Normal,
+            confirm_return_mode: AppMode::Normal,
             overwrite_count: 0,
             theme_index: 0,
+            theme_scroll: 0,
             bookmark_state: ratatui::widgets::ListState::default(),
             search_query: String::new(),
             content_search: None,
@@ -1861,14 +1871,11 @@ impl App {
                 }
             }
             AppMode::ConfirmDelete => {
-                let name = self
-                    .selected_entry()
-                    .map(|entry| entry.name.clone())
-                    .unwrap_or_default();
+                let paths = self.target_paths();
                 let (title, message) = if self.config.behavior.use_trash {
-                    (" Trash ", format!("Move \"{name}\" to trash?"))
+                    ("Trash", delete_message(&paths, true))
                 } else {
-                    (" Delete ", format!("Delete \"{name}\" permanently?"))
+                    ("Delete", delete_message(&paths, false))
                 };
                 crate::ui::prompt::render_confirm(
                     frame,
@@ -1876,15 +1883,17 @@ impl App {
                     title,
                     &message,
                     self.config.ui.active_colors(),
+                    crate::ui::dialog::Kind::Danger,
                 );
             }
             AppMode::ConfirmQuit => {
                 crate::ui::prompt::render_confirm(
                     frame,
                     area,
-                    " Quit ",
+                    "Quit",
                     "Quit rfn?",
                     self.config.ui.active_colors(),
+                    crate::ui::dialog::Kind::Plain,
                 );
             }
             AppMode::ConfirmOverwrite => {
@@ -1896,9 +1905,10 @@ impl App {
                 crate::ui::prompt::render_confirm(
                     frame,
                     area,
-                    " Overwrite ",
+                    "Overwrite",
                     &message,
                     self.config.ui.active_colors(),
+                    crate::ui::dialog::Kind::Danger,
                 );
             }
             AppMode::ConfirmPurge => {
@@ -1911,9 +1921,10 @@ impl App {
                 crate::ui::prompt::render_confirm(
                     frame,
                     area,
-                    " Delete forever ",
+                    "Delete forever",
                     &format!("Delete \"{name}\" permanently? This cannot be undone."),
                     self.config.ui.active_colors(),
+                    crate::ui::dialog::Kind::Danger,
                 );
             }
             AppMode::QueueManager => {
@@ -1930,8 +1941,9 @@ impl App {
             AppMode::ThemePicker => {
                 crate::ui::theme_picker::render(
                     frame,
-                    area,
+                    areas.current,
                     self.theme_index,
+                    &mut self.theme_scroll,
                     &self.config.ui.theme,
                     self.config.ui.active_colors(),
                     &self.config.ui.colors,
@@ -2259,6 +2271,10 @@ impl App {
                 Action::Backspace => self.go_parent().await?,
                 Action::Delete => {
                     if self.config.behavior.confirm_delete {
+                        // The user comes back to the mode they came from, so
+                        // a cancel in the visual mode does not take the
+                        // marks away.
+                        self.confirm_return_mode = self.mode;
                         self.mode = AppMode::ConfirmDelete;
                     } else {
                         self.delete_selected().await?;
@@ -2686,10 +2702,12 @@ impl App {
         match key.code {
             crossterm::event::KeyCode::Char('y') | crossterm::event::KeyCode::Char('Y') => {
                 self.delete_selected().await?;
+                // The marks are gone, so there is nothing left to select.
                 self.mode = AppMode::Normal;
             }
             _ => {
-                self.mode = AppMode::Normal;
+                // Nothing was deleted, so the user stays where they were.
+                self.mode = self.confirm_return_mode;
             }
         }
         Ok(())
@@ -3941,11 +3959,61 @@ impl App {
                 failures.len(),
                 failures[0]
             ));
+        } else {
+            // The files are gone. The user should know that, and how many
+            // of them were gone.
+            let deleted = paths.len();
+            self.notice = Some(if deleted == 1 {
+                if self.config.behavior.use_trash {
+                    "Moved 1 item to trash".to_string()
+                } else {
+                    "Deleted 1 item".to_string()
+                }
+            } else if self.config.behavior.use_trash {
+                format!("Moved {deleted} items to trash")
+            } else {
+                format!("Deleted {deleted} items")
+            });
         }
 
         self.clear_marks();
         self.refresh();
         Ok(())
+    }
+}
+
+/// The question the delete box asks.
+///
+/// One file is named, so the user knows exactly what is going to happen.
+/// More than one file is counted: the box has room for one line only, and
+/// a number tells the truth just as well as a list of names would.
+fn delete_message(paths: &[std::path::PathBuf], to_trash: bool) -> String {
+    match paths.len() {
+        0 => {
+            if to_trash {
+                "There is nothing to move to trash.".to_string()
+            } else {
+                "There is nothing to delete.".to_string()
+            }
+        }
+        1 => {
+            let name = paths[0]
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("this item");
+            if to_trash {
+                format!("Move \"{name}\" to trash?")
+            } else {
+                format!("Delete \"{name}\" permanently?")
+            }
+        }
+        count => {
+            if to_trash {
+                format!("Move {count} items to trash?")
+            } else {
+                format!("Delete {count} items permanently?")
+            }
+        }
     }
 }
 

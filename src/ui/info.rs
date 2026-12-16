@@ -1,70 +1,87 @@
 use crate::config::ColorConfig;
 use crate::types::FileEntry;
+use crate::ui::dialog::{self, Kind, Popup};
 use crate::ui::format::{format_age, format_permissions, format_size};
 use crate::ui::parse_color;
 use ratatui::{
     Frame,
     layout::Rect,
-    style::{Modifier, Style},
+    style::Style,
     text::{Line, Span},
-    widgets::{Block, BorderType, Borders, Clear, Paragraph},
+    widgets::Paragraph,
 };
+use unicode_width::UnicodeWidthStr;
 
 /// The window that tells what is known about the file on the screen.
 pub fn render(frame: &mut Frame, area: Rect, entry: &FileEntry, colors: &ColorConfig) {
-    // The popup has to stay inside the terminal. A popup that reaches past
-    // the edge makes ratatui panic while it clears the area.
-    let width = 60.min(area.width.saturating_sub(4)).max(24).min(area.width);
-    let height = 14.min(area.height);
-    let x = area.x + area.width.saturating_sub(width) / 2;
-    let y = area.y + area.height.saturating_sub(height) / 2;
-    let popup = Rect::new(x, y, width, height);
+    if area.width < 6 || area.height < 5 {
+        return;
+    }
 
-    frame.render_widget(Clear, popup);
+    let bg = parse_color(&colors.bg);
+    let fg = parse_color(&colors.fg);
+    let muted = parse_color(&colors.muted);
 
-    let block = Block::default()
-        .title(Line::from(Span::styled(
-            format!(" {} ", entry.name),
-            Style::default()
-                .fg(parse_color(&colors.accent))
-                .add_modifier(Modifier::BOLD),
-        )))
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(parse_color(&colors.border)))
-        .style(Style::default().bg(parse_color(&colors.bg)));
-    let inner = block.inner(popup);
-    frame.render_widget(block, popup);
-
-    let mut lines = Vec::new();
-    let mut row = |name: &str, value: String| {
-        lines.push(Line::from(vec![
-            Span::styled(
-                format!(" {name:<12}"),
-                Style::default().fg(parse_color(&colors.muted)),
-            ),
-            Span::styled(value, Style::default().fg(parse_color(&colors.fg))),
-        ]));
-    };
-
-    row("Type", type_name(entry).to_string());
-    row("Size", format_size(entry.size));
-    row("Permissions", format_permissions(entry.permissions));
-    row("Modified", format_age(entry.modified));
+    // The rows of the window: the name of the thing and what is known about
+    // it.
+    let mut rows: Vec<(&str, String)> = vec![
+        ("Type", type_name(entry).to_string()),
+        ("Size", format_size(entry.size)),
+        ("Permissions", format_permissions(entry.permissions)),
+        ("Modified", format_age(entry.modified)),
+    ];
     if let Some(owner) = owner_of(entry) {
-        row("Owner", owner);
+        rows.push(("Owner", owner));
     }
     if let Some(mime) = &entry.mime_type {
-        row("Type name", mime.clone());
+        rows.push(("Type name", mime.clone()));
     }
-    row("Path", entry.path.display().to_string());
-    row(
+    rows.push(("Path", entry.path.display().to_string()));
+    rows.push((
         "Link",
         link_target(entry).unwrap_or_else(|| "-".to_string()),
-    );
+    ));
 
-    let text = Paragraph::new(lines).style(Style::default().bg(parse_color(&colors.bg)));
-    frame.render_widget(text, inner);
+    // The name of the thing gets the room of the longest name, so the value
+    // behind it always starts in the same column.
+    let name_width = rows
+        .iter()
+        .map(|(name, _)| name.width() as u16)
+        .max()
+        .unwrap_or(0)
+        .max(4);
+
+    // The window is as wide as the longest row, so nothing is cut off and no
+    // empty band is left over.
+    let mut needed = name_width as usize + 2;
+    for (_, value) in &rows {
+        needed = needed.max(name_width as usize + value.width() + 2);
+    }
+    let width = (needed as u16 + 2).min(area.width);
+    let inner_width = width.saturating_sub(2);
+
+    let height = (rows.len() as u16 + 2).min(area.height);
+    let popup = Popup::centered(area, width, height);
+    let inner = dialog::frame(frame, &popup, &entry.name, colors, Kind::Plain);
+    if inner.height == 0 {
+        return;
+    }
+
+    let room = inner_width.saturating_sub(name_width + 2);
+    let lines: Vec<Line> = rows
+        .iter()
+        .map(|(name, value)| {
+            Line::from(vec![
+                Span::styled(
+                    format!(" {} ", dialog::pad(name, name_width)),
+                    Style::default().fg(muted),
+                ),
+                Span::styled(dialog::fit(value, room), Style::default().fg(fg)),
+            ])
+        })
+        .collect();
+
+    frame.render_widget(Paragraph::new(lines).style(Style::default().bg(bg)), inner);
 }
 
 /// The kind of the file in words.

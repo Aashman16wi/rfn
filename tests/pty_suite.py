@@ -67,6 +67,32 @@ def column_text(screen, index):
     return "\n".join(line[left:right] for line in screen.display[2:ROWS - 2])
 
 
+def popup_box(screen, title):
+    """The box with this title: its border columns and the text inside it.
+
+    Returns (left, right, text). The columns are None when there is no such
+    box on the screen.
+    """
+    for row, line in enumerate(screen.display):
+        position = line.find(title)
+        if position < 0 or "╭" not in line:
+            continue
+        left = line.rfind("╭", 0, position)
+        right = line.find("╮", position)
+        if left < 0 or right <= left:
+            continue
+        bottom = row
+        for index in range(row + 1, len(screen.display)):
+            if len(screen.display[index]) > left and screen.display[index][left] == "╰":
+                bottom = index
+                break
+        text = "\n".join(
+            screen.display[index][left:right + 1] for index in range(row, bottom + 1)
+        )
+        return left, right, text
+    return None, None, ""
+
+
 class App:
     """A running rfn instance inside a pty."""
 
@@ -588,6 +614,33 @@ def main():
     app.key(b"\x14")  # ctrl+t
     time.sleep(0.6)
     record("ctrl+t opens the theme picker", app.has("j/k select"), app.text()[-300:])
+
+    screen = app.screen()
+    left, right, box_text = popup_box(screen, "Theme")
+    record("the theme picker has a box", left is not None, app.text()[-300:])
+
+    # The box stands in the column with the files, so it never stands over
+    # the preview.
+    corners = pane_corners(screen)
+    if left is not None and len(corners) >= 3:
+        record("the theme picker stays inside the file column",
+               left >= corners[1] and right < corners[2],
+               f"box {left}..{right}, columns {corners}")
+    else:
+        record("the theme picker stays inside the file column", False,
+               f"box {left}..{right}, columns {corners}")
+
+    # No name of a theme runs into the colors behind it.
+    glued = []
+    for line in box_text.splitlines():
+        for index in range(len(line) - 1):
+            if line[index + 1] in "█▀▄" and (line[index].isalnum() or line[index] in "-_"):
+                glued.append(line)
+                break
+    record("no theme name runs into its colors", not glued, str(glued))
+    record("the longest theme name has room", "catppuccin-macchiato" in box_text,
+           box_text[-300:])
+
     app.key(b"\x1b")
     time.sleep(0.4)
     record("escape closes the theme picker", not app.has("j/k select"))
@@ -636,6 +689,36 @@ def main():
     time.sleep(1.2)
     record("delete removes the file", not os.path.exists(f"{base}/gone.txt"),
            str(os.listdir(base)))
+    app.close()
+
+    # ---------------------------------------------------- the delete box
+    # The box has to tell what is really going to happen: how many files
+    # are marked, and not the name of the file under the cursor.
+    base = tree("delete-box", files=[(f"file{index}.txt", "x") for index in range(6)])
+    app = App(base)
+    app.key(b"v")  # the visual mode
+    for _ in range(5):
+        app.key(b"j")
+    time.sleep(0.4)
+    record("the visual mode marks six files", "6 marked" in app.status(), app.status())
+
+    app.key(b"d")
+    time.sleep(0.5)
+    _, _, box_text = popup_box(app.screen(), "Trash")
+    record("the delete box counts the marked files", "6 items" in box_text, box_text)
+    record("the delete box names no file", "file0.txt" not in box_text, box_text)
+
+    app.key(b"\x1b")
+    time.sleep(0.5)
+    record("escape keeps the marks", "6 marked" in app.status(), app.status())
+    record("escape goes back to the visual mode", "VISUAL" in app.status(), app.status())
+
+    app.key(b"d")
+    time.sleep(0.4)
+    app.key(b"y")
+    time.sleep(1.5)
+    record("the marked files are gone", not os.listdir(base), str(os.listdir(base)))
+    record("the app says what it did", "Moved 6 items" in app.text(), app.text()[-300:])
     app.close()
 
     # ------------------------------------------------------ git status

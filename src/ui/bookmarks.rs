@@ -1,58 +1,78 @@
 use crate::config::ColorConfig;
+use crate::ui::dialog::{self, Kind, Popup};
+use crate::ui::parse_color;
 use ratatui::{
     Frame,
-    layout::{Alignment, Constraint, Direction, Layout, Rect},
+    layout::{Alignment, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, BorderType, Borders, List, ListItem, ListState, Paragraph},
+    widgets::{List, ListItem, Paragraph},
 };
 use std::path::PathBuf;
+use unicode_width::UnicodeWidthStr;
 
 /// Overlay listing the saved bookmarks.
 pub fn render(
     frame: &mut Frame,
     area: Rect,
     bookmarks: &[PathBuf],
-    state: &mut ListState,
+    state: &mut ratatui::widgets::ListState,
     colors: &ColorConfig,
 ) {
-    let bg = crate::ui::parse_color(&colors.bg);
-    let fg = crate::ui::parse_color(&colors.fg);
-    let muted = crate::ui::parse_color(&colors.muted);
-    let accent = crate::ui::parse_color(&colors.accent);
+    if area.width < 6 || area.height < 5 {
+        return;
+    }
 
-    // The popup has to stay inside the terminal. A popup that reaches past
-    // the edge makes ratatui panic while it clears the area.
-    let width = area.width.saturating_sub(4).clamp(20, 60).min(area.width);
-    let height = (bookmarks.len() as u16 + 4).clamp(5, 20).min(area.height);
-    let popup = Rect {
-        x: area.x + (area.width.saturating_sub(width)) / 2,
-        y: area.y + (area.height.saturating_sub(height)) / 2,
-        width,
-        height,
-    };
+    let bg = parse_color(&colors.bg);
+    let fg = parse_color(&colors.fg);
+    let muted = parse_color(&colors.muted);
 
-    let block = Block::default()
-        .title(Line::from(Span::styled(
-            " Bookmarks ",
-            Style::default().fg(fg).add_modifier(Modifier::BOLD),
-        )))
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(accent))
-        .style(Style::default().bg(bg));
+    let hints = [
+        ("j/k", "move"),
+        ("enter", "jump"),
+        ("a", "add"),
+        ("d", "remove"),
+        ("esc", "close"),
+    ];
 
-    let inner = block.inner(popup);
-    frame.render_widget(ratatui::widgets::Clear, popup);
-    frame.render_widget(block, popup);
+    // The name of a bookmark gets the room of the longest name, so the path
+    // behind it always starts in the same column.
+    let name_width = bookmarks
+        .iter()
+        .map(|path| bookmark_name(path).width() as u16)
+        .max()
+        .unwrap_or(0)
+        .max(4);
+
+    // The box is as wide as the text it holds, so there is no empty band on
+    // the right.
+    let mut needed = name_width as usize + 2;
+    for path in bookmarks {
+        needed = needed.max(bookmark_name(path).width() + path.display().to_string().width() + 2);
+    }
+    needed = needed.max(dialog::hints_width(&hints) as usize);
+    let width = (needed as u16 + 2).min(area.width);
+    let inner_width = width.saturating_sub(2);
+
+    let height = (bookmarks.len() as u16 + 3).min(area.height).max(5);
+    let popup = Popup::centered(area, width, height);
+    let inner = dialog::frame(frame, &popup, "Bookmarks", colors, Kind::Plain);
     if inner.height < 2 {
         return;
     }
 
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([Constraint::Min(0), Constraint::Length(1)])
-        .split(inner);
+    let list_area = Rect {
+        x: inner.x,
+        y: inner.y,
+        width: inner.width,
+        height: inner.height.saturating_sub(1),
+    };
+    let footer_area = Rect {
+        x: inner.x,
+        y: inner.y + inner.height - 1,
+        width: inner.width,
+        height: 1,
+    };
 
     if bookmarks.is_empty() {
         let empty = Paragraph::new(vec![
@@ -67,22 +87,21 @@ pub fn render(
         ])
         .alignment(Alignment::Center)
         .style(Style::default().bg(bg));
-        frame.render_widget(empty, chunks[0]);
+        frame.render_widget(empty, list_area);
     } else {
+        // The sign in front of the row the cursor is on takes two columns.
+        let room = inner_width.saturating_sub(name_width + 3);
         let items: Vec<ListItem> = bookmarks
             .iter()
             .map(|path| {
-                let name = path
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .unwrap_or("/")
-                    .to_string();
+                let name = bookmark_name(path);
+                let rest = path.display().to_string();
                 ListItem::new(Line::from(vec![
                     Span::styled(
-                        format!(" {name:<20}"),
+                        format!(" {} ", dialog::pad(&name, name_width)),
                         Style::default().fg(fg).add_modifier(Modifier::BOLD),
                     ),
-                    Span::styled(format!(" {}", path.display()), Style::default().fg(muted)),
+                    Span::styled(dialog::fit(&rest, room), Style::default().fg(muted)),
                 ]))
             })
             .collect();
@@ -91,20 +110,22 @@ pub fn render(
             .style(Style::default().bg(bg))
             .highlight_style(
                 Style::default()
-                    .bg(crate::ui::parse_color(&colors.selected_bg))
-                    .fg(crate::ui::parse_color(&colors.selected_fg))
+                    .bg(parse_color(&colors.selected_bg))
+                    .fg(parse_color(&colors.selected_fg))
                     .add_modifier(Modifier::BOLD),
             )
             .highlight_symbol("▶ ");
 
-        frame.render_stateful_widget(list, chunks[0], state);
+        frame.render_stateful_widget(list, list_area, state);
     }
 
-    let footer = Paragraph::new(Line::from(Span::styled(
-        " j/k move   Enter jump   a add   d remove   Esc close ",
-        Style::default().fg(muted),
-    )))
-    .style(Style::default().bg(bg))
-    .alignment(Alignment::Center);
-    frame.render_widget(footer, chunks[1]);
+    dialog::hints(frame, footer_area, &hints, colors, Kind::Plain);
+}
+
+/// The name of a bookmark: the name of the folder it points at.
+fn bookmark_name(path: &std::path::Path) -> String {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("/")
+        .to_string()
 }

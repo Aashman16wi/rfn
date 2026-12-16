@@ -1,12 +1,13 @@
 use crate::config::ColorConfig;
 use crate::types::AppMode;
+use crate::ui::dialog::{self, Kind, Popup};
 use crate::ui::parse_color;
 use ratatui::{
     Frame,
     layout::{Alignment, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, BorderType, Borders, Clear, Paragraph},
+    widgets::{Clear, Paragraph},
 };
 use unicode_width::UnicodeWidthStr;
 
@@ -79,6 +80,79 @@ fn tail_by_width(text: &str, columns: usize) -> &str {
     &text[cut..]
 }
 
+pub fn render_confirm(
+    frame: &mut Frame,
+    area: Rect,
+    title: &str,
+    message: &str,
+    colors: &ColorConfig,
+    kind: Kind,
+) {
+    // The popup has to stay inside the terminal. A popup that reaches past
+    // the edge makes ratatui panic while it clears the area.
+    if area.width < 6 || area.height < 4 {
+        return;
+    }
+
+    let hints = [("y", "confirm"), ("esc", "cancel")];
+
+    // The box is as wide as the text it holds, so there is no empty band
+    // and nothing is cut off.
+    let mut needed = message.width() as u16 + 2;
+    needed = needed.max(dialog::hints_width(&hints) + 2);
+    needed = needed.max(title.trim().width() as u16 + 4);
+    let width = needed.max(24).min(area.width);
+    let inner_width = width.saturating_sub(2);
+
+    // A message that does not fit on one line is put on two.
+    let lines = if message.width() as u16 <= inner_width {
+        vec![message.to_string()]
+    } else {
+        dialog::wrap(message, inner_width)
+    };
+    // One row for the border on top, one for the message, one empty row,
+    // one for the hints and one for the border at the bottom.
+    let height = (lines.len() as u16 + 4).min(area.height);
+
+    let popup = Popup::centered(area, width, height);
+    let inner = dialog::frame(frame, &popup, title, colors, kind);
+    if inner.height < 3 {
+        return;
+    }
+
+    let bg = parse_color(&colors.bg);
+    let fg = parse_color(&colors.fg);
+    let text = lines
+        .into_iter()
+        .map(|line| {
+            Line::from(Span::styled(
+                line,
+                Style::default().fg(fg).add_modifier(Modifier::BOLD),
+            ))
+        })
+        .collect::<Vec<_>>();
+
+    frame.render_widget(
+        Paragraph::new(text)
+            .style(Style::default().bg(bg))
+            .alignment(Alignment::Center),
+        Rect {
+            x: inner.x,
+            y: inner.y,
+            width: inner.width,
+            height: inner.height.saturating_sub(2),
+        },
+    );
+
+    let footer = Rect {
+        x: inner.x,
+        y: inner.y + inner.height - 1,
+        width: inner.width,
+        height: 1,
+    };
+    dialog::hints(frame, footer, &hints, colors, kind);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -109,60 +183,4 @@ mod tests {
             assert!(tail.width() <= 7, "{tail:?} is wider than 7");
         }
     }
-}
-
-pub fn render_confirm(
-    frame: &mut Frame,
-    area: Rect,
-    title: &str,
-    message: &str,
-    colors: &ColorConfig,
-) {
-    // The popup has to stay inside the terminal. A popup that reaches past
-    // the edge makes ratatui panic while it clears the area.
-    let width = 56.min(area.width.saturating_sub(4)).max(24).min(area.width);
-    let height = 5.min(area.height);
-    let x = area.x + area.width.saturating_sub(width) / 2;
-    let y = area.y + area.height.saturating_sub(height) / 2;
-    let popup = Rect::new(x, y, width, height);
-
-    frame.render_widget(Clear, popup);
-
-    let block = Block::default()
-        .title(title)
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(Color::Red))
-        .style(Style::default().bg(parse_color(&colors.preview_bg)));
-
-    let inner = block.inner(popup);
-    frame.render_widget(block, popup);
-
-    let text = vec![
-        Line::from(Span::styled(
-            message.to_string(),
-            Style::default()
-                .fg(Color::White)
-                .add_modifier(Modifier::BOLD),
-        )),
-        Line::from(""),
-        Line::from(vec![
-            Span::styled(
-                " y ",
-                Style::default()
-                    .bg(Color::Red)
-                    .fg(Color::Black)
-                    .add_modifier(Modifier::BOLD),
-            ),
-            Span::raw(" confirm    "),
-            Span::styled(
-                " esc ",
-                Style::default().bg(Color::DarkGray).fg(Color::White),
-            ),
-            Span::raw(" cancel"),
-        ]),
-    ];
-
-    let paragraph = Paragraph::new(text).alignment(Alignment::Center);
-    frame.render_widget(paragraph, inner);
 }

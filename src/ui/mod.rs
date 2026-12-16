@@ -1,5 +1,6 @@
 pub mod bookmarks;
 pub mod content_search;
+pub mod dialog;
 pub mod file_list;
 pub mod format;
 pub mod help;

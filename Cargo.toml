@@ -35,7 +35,9 @@ dirs = "5.0"
 clap = { version = "4.5", features = ["derive"] }
 
 # Icons
-unicode-width = "0.1"
+# The same version that ratatui uses, so a string has the same width in the
+# whole program.
+unicode-width = "0.2"
 
 # Image preview
 ratatui-image = "8"
