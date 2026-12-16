@@ -15,6 +15,8 @@ const MAX_DIR_ENTRIES: usize = 200;
 /// How much of a text file is read for the preview. The preview shows the
 /// first lines, so more than this is not needed.
 const MAX_TEXT_BYTES: usize = 64 * 1024;
+/// How many bytes of a binary file are shown as a list of bytes.
+const MAX_HEX_BYTES: usize = 8 * 1024;
 
 pub async fn generate_preview(
     entry: &FileEntry,
@@ -66,7 +68,71 @@ pub async fn generate_preview(
         return read_text_preview(&entry.path, start_line).await;
     }
 
-    Ok(PreviewContent::binary())
+    Ok(read_hex_preview(&entry.path).await)
+}
+
+/// The bytes of a file that cannot be shown as text.
+///
+/// Every row holds the place of the bytes in the file, the bytes
+/// themselves and the letters behind them.
+async fn read_hex_preview(path: &Path) -> PreviewContent {
+    let path = path.to_path_buf();
+    let bytes = tokio::task::spawn_blocking(move || {
+        let Ok(mut file) = std::fs::File::open(&path) else {
+            return Vec::new();
+        };
+        let mut bytes = Vec::with_capacity(MAX_HEX_BYTES);
+        use std::io::Read;
+        let _ = file
+            .by_ref()
+            .take(MAX_HEX_BYTES as u64)
+            .read_to_end(&mut bytes);
+        bytes
+    })
+    .await
+    .unwrap_or_default();
+
+    if bytes.is_empty() {
+        return PreviewContent::binary();
+    }
+    PreviewContent::hex(hex_dump(&bytes))
+}
+
+/// The list of bytes of a file.
+///
+/// Every row has the place of the bytes in the file, the sixteen bytes
+/// themselves and the letters behind them. A byte that cannot be printed
+/// is shown as a dot.
+pub fn hex_dump(bytes: &[u8]) -> String {
+    let mut out = String::new();
+    for (row, chunk) in bytes.chunks(16).enumerate() {
+        let offset = row * 16;
+        out.push_str(&format!("{offset:08x}  "));
+
+        for index in 0..16 {
+            if index == 8 {
+                // A space in the middle, so the eye can find the second
+                // half of the row.
+                out.push(' ');
+            }
+            match chunk.get(index) {
+                Some(byte) => out.push_str(&format!("{byte:02x} ")),
+                None => out.push_str("   "),
+            }
+        }
+
+        out.push_str(" |");
+        for byte in chunk {
+            let letter = if (0x20..0x7f).contains(byte) {
+                *byte as char
+            } else {
+                '.'
+            };
+            out.push(letter);
+        }
+        out.push_str("|\n");
+    }
+    out
 }
 
 fn is_image(mime: &str, ext: &str) -> bool {
@@ -194,7 +260,10 @@ async fn read_text_preview(path: &Path, start_line: usize) -> Result<PreviewCont
     let complete = bytes.len() < limit;
 
     if bytes.iter().take(8192).any(|b| *b == 0) {
-        return Ok(PreviewContent::binary());
+        // The file holds bytes that are not text, so it is shown as a
+        // list of bytes.
+        let shown = &bytes[..bytes.len().min(MAX_HEX_BYTES)];
+        return Ok(PreviewContent::hex(hex_dump(shown)));
     }
 
     let content = String::from_utf8_lossy(&bytes);

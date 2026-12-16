@@ -58,6 +58,9 @@ pub fn render(
         .style(Style::default().bg(bg));
 
     let inner = block.inner(area);
+    // The help stands on the whole window, so the panes under it have to be
+    // wiped away. Without this the files of the folder show through.
+    frame.render_widget(ratatui::widgets::Clear, area);
     frame.render_widget(block, area);
     if inner.height == 0 || inner.width == 0 {
         return;
@@ -96,6 +99,10 @@ pub fn render(
                 Entry {
                     keys: keys(&key_config.goto_home),
                     description: "Go to home",
+                },
+                Entry {
+                    keys: keys(&key_config.goto_path),
+                    description: "Go to a path",
                 },
                 Entry {
                     keys: "Ctrl+u / Ctrl+d".into(),
@@ -137,6 +144,14 @@ pub fn render(
                 Entry {
                     keys: keys(&key_config.paste),
                     description: "Paste",
+                },
+                Entry {
+                    keys: keys(&key_config.chmod),
+                    description: "Change the permissions",
+                },
+                Entry {
+                    keys: keys(&key_config.extract),
+                    description: "Unpack an archive",
                 },
             ],
         ),
@@ -246,6 +261,14 @@ pub fn render(
                     keys: keys(&key_config.reverse_sort),
                     description: "Reverse order",
                 },
+                Entry {
+                    keys: keys(&key_config.toggle_dirs_first),
+                    description: "Folders first or last",
+                },
+                Entry {
+                    keys: keys(&key_config.toggle_parent),
+                    description: "Show or hide the parent column",
+                },
             ],
         ),
         section(
@@ -258,6 +281,10 @@ pub fn render(
                 Entry {
                     keys: keys(&key_config.trash),
                     description: "Trash browser",
+                },
+                Entry {
+                    keys: "E".into(),
+                    description: "Empty the trash (in the trash browser)",
                 },
                 Entry {
                     keys: keys(&key_config.open_with),

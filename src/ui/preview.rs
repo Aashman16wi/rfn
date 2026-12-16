@@ -56,10 +56,31 @@ pub fn render(
             "[Image preview unavailable]",
             Style::default().fg(muted),
         ))],
-        PreviewType::Binary => vec![Line::from(Span::styled(
-            "[Binary file]",
-            Style::default().fg(muted),
-        ))],
+        PreviewType::Binary => {
+            // A file that cannot be shown as text is shown as a list of
+            // bytes, so something can still be read from it.
+            if content.content.is_empty() {
+                vec![Line::from(Span::styled(
+                    "[Binary file]",
+                    Style::default().fg(muted),
+                ))]
+            } else {
+                let lines: Vec<&str> = content.content.lines().collect();
+                // The list of bytes can be long, so it is scrolled like a
+                // text file.
+                let scroll = scroll.min(lines.len().saturating_sub(1));
+                lines
+                    .into_iter()
+                    .skip(scroll)
+                    .map(|line| {
+                        Line::from(Span::styled(
+                            line.to_string(),
+                            Style::default().fg(parse_color(&colors.fg)),
+                        ))
+                    })
+                    .collect()
+            }
+        }
         PreviewType::None => vec![Line::from(Span::styled(
             "[No preview]",
             Style::default().fg(muted),

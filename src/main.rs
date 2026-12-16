@@ -2,6 +2,7 @@ mod app;
 mod clipboard;
 mod config;
 mod content_search;
+mod extract;
 mod fs;
 mod icons;
 mod keys;

@@ -63,6 +63,11 @@ pub fn render(
         .border_style(Style::default().fg(border))
         .style(Style::default().bg(bg));
 
+    // The queue stands on the whole window, so the panes under it have to
+    // be wiped away. Without this the files of the folder show through the
+    // box.
+    frame.render_widget(ratatui::widgets::Clear, area);
+
     let inner = block.inner(area);
     frame.render_widget(block, area);
     if inner.height < 2 {
@@ -137,6 +142,21 @@ pub fn render(
                     Span::styled(dst, Style::default().fg(fg)),
                 ];
 
+                // How much of the task is done. A task that is running
+                // shows the bytes, so a big copy is not the same as a
+                // small one.
+                if item.status == QueueStatus::Running && item.bytes_total > 0 {
+                    let percent = (item.bytes_done * 100 / item.bytes_total).min(100);
+                    spans.push(Span::styled(
+                        format!(
+                            "  {}% {}",
+                            percent,
+                            crate::ui::format::format_size(item.bytes_done)
+                        ),
+                        Style::default().fg(accent),
+                    ));
+                }
+
                 if let Some(error) = &item.error {
                     spans.push(Span::styled(
                         format!("  ! {error}"),
@@ -185,4 +205,62 @@ fn display_path(path: &std::path::Path) -> String {
         return format!("~/{}", rest.display());
     }
     path.display().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::QueueItem;
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+
+    fn item(status: QueueStatus, done: u64, total: u64) -> QueueItem {
+        QueueItem {
+            id: 1,
+            op: "copy".to_string(),
+            src: std::path::PathBuf::from("/tmp/source.bin"),
+            dst: std::path::PathBuf::from("/tmp/target.bin"),
+            status,
+            overwrite: false,
+            error: None,
+            bytes_done: done,
+            bytes_total: total,
+        }
+    }
+
+    /// The queue as it is on the screen.
+    fn draw(queue: &[QueueItem], running: bool) -> String {
+        let backend = TestBackend::new(80, 10);
+        let mut terminal = Terminal::new(backend).expect("the window can be made");
+        let mut state = ListState::default();
+        state.select(Some(0));
+        terminal
+            .draw(|frame| {
+                render(
+                    frame,
+                    frame.area(),
+                    queue,
+                    &mut state,
+                    running,
+                    None,
+                    &ColorConfig::default(),
+                );
+            })
+            .expect("the queue can be drawn");
+        terminal.backend().to_string()
+    }
+
+    #[test]
+    fn a_running_task_shows_how_far_it_is() {
+        let queue = vec![item(QueueStatus::Running, 512 * 1024, 1024 * 1024)];
+        let text = draw(&queue, true);
+        assert!(text.contains("50%"), "the progress is shown:\n{text}");
+    }
+
+    #[test]
+    fn a_task_that_is_not_running_shows_no_progress() {
+        let queue = vec![item(QueueStatus::Pending, 512 * 1024, 1024 * 1024)];
+        let text = draw(&queue, false);
+        assert!(!text.contains("50%"), "there is no progress:\n{text}");
+    }
 }

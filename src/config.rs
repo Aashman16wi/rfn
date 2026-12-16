@@ -120,6 +120,8 @@ pub enum SortBy {
     Size,
     Modified,
     Extension,
+    /// The kind of the file: folder, link, file.
+    Type,
 }
 
 impl SortBy {
@@ -131,6 +133,7 @@ impl SortBy {
             SortBy::Size => "size",
             SortBy::Modified => "time",
             SortBy::Extension => "ext",
+            SortBy::Type => "type",
         }
     }
 
@@ -144,6 +147,7 @@ impl SortBy {
             "size" => Some(SortBy::Size),
             "time" => Some(SortBy::Modified),
             "ext" => Some(SortBy::Extension),
+            "type" => Some(SortBy::Type),
             _ => None,
         }
     }
@@ -154,7 +158,8 @@ impl SortBy {
             SortBy::Name => SortBy::Size,
             SortBy::Size => SortBy::Modified,
             SortBy::Modified => SortBy::Extension,
-            SortBy::Extension => SortBy::Name,
+            SortBy::Extension => SortBy::Type,
+            SortBy::Type => SortBy::Name,
         }
     }
 }
@@ -237,6 +242,16 @@ pub struct KeyConfig {
     pub copy_path: Vec<String>,
     pub queue: Vec<String>,
     pub theme: Vec<String>,
+    /// The key that asks for a path to go to.
+    pub goto_path: Vec<String>,
+    /// The key that changes the permissions of a file.
+    pub chmod: Vec<String>,
+    /// The key that unpacks an archive into a new folder.
+    pub extract: Vec<String>,
+    /// The key that puts the folders first or last.
+    pub toggle_dirs_first: Vec<String>,
+    /// The key that shows or hides the column with the parent folder.
+    pub toggle_parent: Vec<String>,
 }
 
 impl Default for UiConfig {
@@ -505,6 +520,11 @@ impl Default for KeyConfig {
             copy_path: vec!["Y".into()],
             queue: vec!["Q".into()],
             theme: vec!["ctrl+t".into()],
+            goto_path: vec![":".into(), "ctrl+p".into()],
+            chmod: vec!["C".into()],
+            extract: vec!["e".into()],
+            toggle_dirs_first: vec!["D".into()],
+            toggle_parent: vec!["ctrl+b".into()],
         }
     }
 }
@@ -647,7 +667,12 @@ impl AppConfig {
             .set_default("keys.shell", vec![";"])?
             .set_default("keys.copy_path", vec!["Y"])?
             .set_default("keys.queue", vec!["Q"])?
-            .set_default("keys.theme", vec!["ctrl+t"])?;
+            .set_default("keys.theme", vec!["ctrl+t"])?
+            .set_default("keys.goto_path", vec![":", "ctrl+p"])?
+            .set_default("keys.chmod", vec!["C"])?
+            .set_default("keys.extract", vec!["e"])?
+            .set_default("keys.toggle_dirs_first", vec!["D"])?
+            .set_default("keys.toggle_parent", vec!["ctrl+b"])?;
 
         if let Some(config_dir) = config_dir() {
             let config_path = config_dir.join("rfn").join("config.toml");

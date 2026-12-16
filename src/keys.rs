@@ -53,6 +53,16 @@ pub enum Action {
     CopyPath,
     QueueManager,
     ThemePicker,
+    /// Ask for a path and go there.
+    GotoPath,
+    /// Change the permissions of the file on the screen.
+    Chmod,
+    /// Unpack an archive into a new folder.
+    Extract,
+    /// Put the folders first or last.
+    ToggleDirsFirst,
+    /// Show or hide the column with the parent folder.
+    ToggleParent,
 }
 
 pub struct KeyMapper {
@@ -115,6 +125,11 @@ impl KeyMapper {
         Self::add_keys(&mut map, &config.copy_path, Action::CopyPath);
         Self::add_keys(&mut map, &config.queue, Action::QueueManager);
         Self::add_keys(&mut map, &config.theme, Action::ThemePicker);
+        Self::add_keys(&mut map, &config.goto_path, Action::GotoPath);
+        Self::add_keys(&mut map, &config.chmod, Action::Chmod);
+        Self::add_keys(&mut map, &config.extract, Action::Extract);
+        Self::add_keys(&mut map, &config.toggle_dirs_first, Action::ToggleDirsFirst);
+        Self::add_keys(&mut map, &config.toggle_parent, Action::ToggleParent);
 
         Self { map }
     }

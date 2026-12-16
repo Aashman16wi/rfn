@@ -99,10 +99,45 @@ pub fn sort_entries(
                 .unwrap_or("")
                 .cmp(b.extension().unwrap_or(""))
                 .then_with(|| natural_cmp(&a.name, &b.name)),
+            crate::config::SortBy::Type => type_rank(&a.file_type, dirs_first)
+                .cmp(&type_rank(&b.file_type, dirs_first))
+                .then_with(|| natural_cmp(&a.name, &b.name)),
         };
 
         if reverse { cmp.reverse() } else { cmp }
     });
+}
+
+/// The place of a kind of file in the order of the "type" sort.
+///
+/// A folder comes first, then a link, then a plain file. The other kinds
+/// are rare and come last. When the folders are put last, they are put
+/// last here too, so the setting of the user is always the answer.
+fn type_rank(file_type: &FileType, dirs_first: bool) -> u8 {
+    match file_type {
+        FileType::Directory => {
+            if dirs_first {
+                0
+            } else {
+                2
+            }
+        }
+        FileType::Symlink => {
+            if dirs_first {
+                1
+            } else {
+                0
+            }
+        }
+        FileType::File => {
+            if dirs_first {
+                2
+            } else {
+                1
+            }
+        }
+        _ => 3,
+    }
 }
 
 /// Compare two names the way a person would read them.

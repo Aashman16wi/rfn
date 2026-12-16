@@ -25,9 +25,24 @@ pub fn render_input(
         AppMode::NewFile => ("New file", Color::Green),
         AppMode::NewDir => ("New dir", Color::Green),
         AppMode::Shell => ("Shell", Color::Magenta),
+        AppMode::GotoPath => ("Go to path", Color::Cyan),
         _ => return,
     };
 
+    render_input_labeled(frame, area, label, color, buffer, colors);
+}
+
+/// The prompt with a label that is chosen by the caller.
+///
+/// The label takes the first columns, the text gets the rest.
+pub fn render_input_labeled(
+    frame: &mut Frame,
+    area: Rect,
+    label: &str,
+    color: Color,
+    buffer: &str,
+    colors: &ColorConfig,
+) {
     // The label takes the first columns, the text gets the rest.
     let prefix = label.width() + 3;
     let available = area.width.saturating_sub(prefix as u16).max(1) as usize;

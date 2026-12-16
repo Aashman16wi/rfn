@@ -23,8 +23,10 @@ pub fn render(
     show_hidden: bool,
     show_preview: bool,
     show_git: bool,
+    show_parent: bool,
     sort_by: SortBy,
     reverse_sort: bool,
+    dirs_first: bool,
     search_query: &str,
     content_search: Option<&crate::content_search::Results>,
     theme: &str,
@@ -157,6 +159,14 @@ pub fn render(
     if show_git {
         flags.push("git");
     }
+    if show_parent {
+        flags.push("parent");
+    }
+    // The folders come first by default, so the bar only says something
+    // when the user has put them somewhere else.
+    if !dirs_first {
+        flags.push("dirs last");
+    }
     let sort = sort_by.name();
     let arrow = if reverse_sort { "↑" } else { "↓" };
 
@@ -242,6 +252,9 @@ fn mode_style(mode: AppMode, accent: Color) -> (&'static str, Color) {
         AppMode::ThemePicker => ("THEME", Color::Rgb(187, 154, 247)),
         AppMode::BookmarkPicker => ("BOOKMARKS", Color::Rgb(137, 180, 250)),
         AppMode::FileInfo => ("INFO", Color::Rgb(137, 180, 250)),
+        AppMode::GotoPath => ("GO TO", Color::Rgb(125, 207, 255)),
+        AppMode::Chmod => ("CHMOD", Color::Rgb(224, 175, 104)),
+        AppMode::ConfirmEmptyTrash => ("TRASH", Color::Rgb(247, 118, 142)),
     }
 }
 

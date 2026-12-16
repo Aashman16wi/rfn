@@ -95,6 +95,18 @@ impl PreviewContent {
         }
     }
 
+    /// The bytes of a file that cannot be shown as text.
+    ///
+    /// The content is a list of lines with the offset, the bytes and the
+    /// letters behind them.
+    pub fn hex(content: String) -> Self {
+        Self {
+            content,
+            preview_type: PreviewType::Binary,
+            image_path: None,
+        }
+    }
+
     pub fn none() -> Self {
         Self {
             content: String::new(),
@@ -127,6 +139,12 @@ pub enum AppMode {
     QueueManager,
     ThemePicker,
     BookmarkPicker,
+    /// A path is being typed to go to.
+    GotoPath,
+    /// The permissions of a file are being typed.
+    Chmod,
+    /// The whole trash is about to be deleted.
+    ConfirmEmptyTrash,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

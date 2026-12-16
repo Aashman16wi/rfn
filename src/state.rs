@@ -21,6 +21,8 @@ pub struct FolderSettings {
     pub sort_by: SortBy,
     pub reverse: bool,
     pub show_hidden: bool,
+    /// Are the folders before the other files?
+    pub dirs_first: bool,
 }
 
 pub fn queue_dir() -> PathBuf {
@@ -57,6 +59,9 @@ pub fn load_queue() -> Vec<QueueItem> {
                 // to be replaced. Older files do not have it.
                 overwrite: parts.get(3).map(|value| *value == "1").unwrap_or(false),
                 error: None,
+                // How much of the work was done. Older files do not have it.
+                bytes_done: parts.get(4).and_then(|v| v.parse().ok()).unwrap_or(0),
+                bytes_total: parts.get(5).and_then(|v| v.parse().ok()).unwrap_or(0),
             });
         }
     }
@@ -76,11 +81,13 @@ pub fn save_queue(items: &[QueueItem]) {
             continue;
         }
         text.push_str(&format!(
-            "item={}|{}|{}|{}\n",
+            "item={}|{}|{}|{}|{}|{}\n",
             item.op,
             encode_path(&item.src),
             encode_path(&item.dst),
-            if item.overwrite { "1" } else { "0" }
+            if item.overwrite { "1" } else { "0" },
+            item.bytes_done,
+            item.bytes_total
         ));
     }
     let _ = std::fs::write(queue_file(), text);
@@ -136,7 +143,7 @@ fn state_file() -> PathBuf {
     state_dir().join("session")
 }
 
-pub fn load() -> Option<SessionState> {
+pub fn load(dirs_first_default: bool) -> Option<SessionState> {
     let text = std::fs::read_to_string(state_file()).ok()?;
     let mut tabs = Vec::new();
     let mut bookmarks = Vec::new();
@@ -156,7 +163,7 @@ pub fn load() -> Option<SessionState> {
             if path.is_dir() {
                 bookmarks.push(path);
             }
-        } else if let Some((path, setting)) = read_settings(line) {
+        } else if let Some((path, setting)) = read_settings(line, dirs_first_default) {
             // A folder that is not there any more is not kept, so the file
             // does not grow forever.
             if path.is_dir() {
@@ -177,21 +184,28 @@ pub fn load() -> Option<SessionState> {
 
 /// Read the settings of one folder from a line of the session file.
 ///
-/// The line looks like `setting=<folder>|<sort>|<reverse>|<hidden>`. The
-/// folder is written in the form that cannot break the line.
-fn read_settings(line: &str) -> Option<(PathBuf, FolderSettings)> {
+/// The line looks like `setting=<folder>|<sort>|<reverse>|<hidden>|<dirs>`.
+/// The folder is written in the form that cannot break the line. The last
+/// field is missing in a session file of an older version, so the setting
+/// the user has in the config file is used for it.
+fn read_settings(line: &str, dirs_first_default: bool) -> Option<(PathBuf, FolderSettings)> {
     let rest = line.strip_prefix("setting=")?;
     let mut parts = rest.split('|');
     let path = decode_path(parts.next()?);
     let sort_by = SortBy::from_name(parts.next()?)?;
     let reverse = parts.next()? == "1";
     let show_hidden = parts.next()? == "1";
+    let dirs_first = parts
+        .next()
+        .map(|value| value == "1")
+        .unwrap_or(dirs_first_default);
     Some((
         path,
         FolderSettings {
             sort_by,
             reverse,
             show_hidden,
+            dirs_first,
         },
     ))
 }
@@ -237,6 +251,8 @@ pub fn save(
         text.push_str(if setting.reverse { "1" } else { "0" });
         text.push('|');
         text.push_str(if setting.show_hidden { "1" } else { "0" });
+        text.push('|');
+        text.push_str(if setting.dirs_first { "1" } else { "0" });
         text.push('\n');
     }
 
@@ -267,6 +283,10 @@ pub struct QueueItem {
     pub status: QueueStatus,
     pub overwrite: bool,
     pub error: Option<String>,
+    /// How many bytes of the task are done.
+    pub bytes_done: u64,
+    /// How many bytes the task has to move.
+    pub bytes_total: u64,
 }
 
 #[cfg(test)]
@@ -318,37 +338,50 @@ mod tests {
             sort_by: SortBy::Size,
             reverse: true,
             show_hidden: true,
+            dirs_first: false,
         };
         let line = format!(
-            "setting={}|{}|{}|{}",
+            "setting={}|{}|{}|{}|{}",
             encode_path(&path),
             setting.sort_by.name(),
             if setting.reverse { "1" } else { "0" },
             if setting.show_hidden { "1" } else { "0" },
+            if setting.dirs_first { "1" } else { "0" },
         );
-        let (read_path, read_setting) = read_settings(&line).expect("the line is read");
+        let (read_path, read_setting) = read_settings(&line, true).expect("the line is read");
         assert_eq!(read_path, path);
         assert_eq!(read_setting, setting);
+    }
+
+    #[test]
+    fn an_old_settings_line_gets_the_setting_of_the_config() {
+        // A session file of an older version has no field for the folders.
+        let line = "setting=/home/user|name|0|0";
+        let (_, setting) = read_settings(line, true).expect("the line is read");
+        assert!(setting.dirs_first, "the folders come first");
+
+        let (_, setting) = read_settings(line, false).expect("the line is read");
+        assert!(!setting.dirs_first, "the folders come last");
     }
 
     #[test]
     fn a_folder_with_a_pipe_in_its_name_is_read_back() {
         let path = PathBuf::from("/tmp/weird|folder");
         let line = format!("setting={}|name|0|0", encode_path(&path),);
-        let (read_path, _) = read_settings(&line).expect("the line is read");
+        let (read_path, _) = read_settings(&line, true).expect("the line is read");
         assert_eq!(read_path, path);
     }
 
     #[test]
     fn a_line_that_is_not_about_the_settings_is_ignored() {
-        assert!(read_settings("tab=/home/user").is_none());
-        assert!(read_settings("active=0").is_none());
-        assert!(read_settings("something=else").is_none());
+        assert!(read_settings("tab=/home/user", true).is_none());
+        assert!(read_settings("active=0", true).is_none());
+        assert!(read_settings("something=else", true).is_none());
     }
 
     #[test]
     fn a_sort_that_is_not_known_is_ignored() {
         let line = "setting=/home/user|colour|0|0";
-        assert!(read_settings(line).is_none());
+        assert!(read_settings(line, true).is_none());
     }
 }

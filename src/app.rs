@@ -30,6 +30,12 @@ use tokio::time::interval;
 enum QueueEvent {
     /// The task id (not the index) and the outcome of the work.
     Finished(u64, std::result::Result<(), String>),
+    /// How much of a task is done.
+    Progress {
+        id: u64,
+        done: u64,
+        total: u64,
+    },
     AllDone,
 }
 
@@ -214,6 +220,10 @@ pub struct App {
     preview_line: Option<usize>,
     rename_buffer: String,
     new_name_buffer: String,
+    /// The path that is being typed to go to.
+    goto_path_buffer: String,
+    /// The permissions that are being typed.
+    chmod_buffer: String,
 
     clipboard: ClipboardOp,
     clipboard_paths: Vec<PathBuf>,
@@ -230,6 +240,11 @@ pub struct App {
     show_git: bool,
     sort_by: SortBy,
     reverse_sort: bool,
+    /// Are the folders before the other files?
+    ///
+    /// Every folder has its own answer, like the sort order and the hidden
+    /// files.
+    dirs_first: bool,
     /// The settings of every folder the user changed.
     ///
     /// The settings above belong to the folder that is open. The settings of
@@ -304,6 +319,7 @@ impl App {
         let show_git = config.git.enabled && config.ui.show_git_status;
         let sort_by = config.behavior.sort_by;
         let reverse_sort = config.behavior.reverse_sort;
+        let dirs_first = config.behavior.sort_dirs_first;
 
         let key_mapper = KeyMapper::new(&config.keys);
         let (load_tx, load_rx) = mpsc::unbounded_channel();
@@ -356,6 +372,8 @@ impl App {
             preview_line: None,
             rename_buffer: String::new(),
             new_name_buffer: String::new(),
+            goto_path_buffer: String::new(),
+            chmod_buffer: String::new(),
             clipboard: ClipboardOp::None,
             clipboard_paths: Vec::new(),
             queue: load_queue(),
@@ -369,6 +387,7 @@ impl App {
             show_git,
             sort_by,
             reverse_sort,
+            dirs_first,
             folder_settings: HashMap::new(),
             load_generation: 0,
             load_tx: Some(load_tx),
@@ -405,7 +424,7 @@ impl App {
 
         // The settings of the folders are known before the first folder is
         // read, so every folder looks the way the user left it.
-        let mut saved = crate::state::load();
+        let mut saved = crate::state::load(dirs_first);
         if let Some(saved) = saved.as_mut() {
             app.folder_settings = std::mem::take(&mut saved.settings);
         }
@@ -709,6 +728,7 @@ impl App {
             sort_by: self.config.behavior.sort_by,
             reverse: self.config.behavior.reverse_sort,
             show_hidden: self.config.ui.show_hidden,
+            dirs_first: self.config.behavior.sort_dirs_first,
         }
     }
 
@@ -721,6 +741,7 @@ impl App {
         self.sort_by = settings.sort_by;
         self.reverse_sort = settings.reverse;
         self.show_hidden = settings.show_hidden;
+        self.dirs_first = settings.dirs_first;
     }
 
     /// Keep the settings of the folder that is open, so they are the same
@@ -732,11 +753,36 @@ impl App {
                 sort_by: self.sort_by,
                 reverse: self.reverse_sort,
                 show_hidden: self.show_hidden,
+                dirs_first: self.dirs_first,
             },
         );
     }
 
-    /// Ask the background loader for a fresh listing of the current directory.
+    /// Sort the files that are on the screen again.
+    ///
+    /// The files are sorted where they are, so the answer is seen right
+    /// away and the disk does not have to be read again.
+    fn sort_entries_now(&mut self) {
+        // The cursor stays on the file it was on.
+        let keep = self.selected_entry().map(|entry| entry.name.clone());
+        sort_entries(
+            &mut self.entries,
+            self.sort_by,
+            self.dirs_first,
+            self.reverse_sort,
+        );
+        self.rebuild_display();
+        if let Some(name) = keep
+            && let Some(index) = self
+                .display
+                .iter()
+                .position(|place| self.entries[*place].name == name)
+        {
+            self.list_state.select(Some(index));
+        }
+    }
+
+    /// Ask for a background loader for a fresh listing of the current directory.
     /// The UI stays responsive: the result is applied when it arrives, and
     /// results from an older generation are dropped.
     fn refresh(&mut self) {
@@ -764,7 +810,7 @@ impl App {
         let show_hidden = self.show_hidden;
         let sort_by = self.sort_by;
         let reverse_sort = self.reverse_sort;
-        let dirs_first = self.config.behavior.sort_dirs_first;
+        let dirs_first = self.dirs_first;
         let git_enabled = self.show_git;
 
         // The column on the left shows the folder above, so it uses the
@@ -805,7 +851,7 @@ impl App {
                     sort_entries(
                         &mut entries,
                         parent_settings.sort_by,
-                        dirs_first,
+                        parent_settings.dirs_first,
                         parent_settings.reverse,
                     );
                     entries
@@ -1738,7 +1784,7 @@ impl App {
                     .and_then(|index| self.trash_entries.get(index))
                     .map(|entry| {
                         PreviewContent::text(format!(
-                            "Deleted item\n\nName: {}\nOriginal path: {}\n\nPress r to restore it,\nd to delete it forever.",
+                            "Deleted item\n\nName: {}\nOriginal path: {}\n\nPress r to restore it,\nd to delete it forever,\nE to empty the whole trash.",
                             entry.name,
                             entry.path.display()
                         ))
@@ -1819,8 +1865,10 @@ impl App {
             self.show_hidden,
             self.show_preview,
             self.show_git,
+            self.config.ui.show_parent && areas.parent.is_some(),
             self.sort_by,
             self.reverse_sort,
+            self.dirs_first,
             &self.search_query,
             self.content_search.as_ref(),
             &self.config.ui.theme,
@@ -1865,6 +1913,34 @@ impl App {
                 &self.shell_buffer,
                 self.config.ui.active_colors(),
             ),
+            AppMode::GotoPath => crate::ui::prompt::render_input(
+                frame,
+                status_area,
+                self.mode,
+                &self.goto_path_buffer,
+                self.config.ui.active_colors(),
+            ),
+            AppMode::Chmod => {
+                // The rights of the file are shown in words, so the number
+                // that is typed says the same thing.
+                let label = self
+                    .selected_entry()
+                    .map(|entry| {
+                        format!(
+                            "Permissions ({})",
+                            crate::ui::format::format_permissions(entry.permissions)
+                        )
+                    })
+                    .unwrap_or_else(|| "Permissions".to_string());
+                crate::ui::prompt::render_input_labeled(
+                    frame,
+                    status_area,
+                    &label,
+                    ratatui::style::Color::Yellow,
+                    &self.chmod_buffer,
+                    self.config.ui.active_colors(),
+                );
+            }
             AppMode::FileInfo => {
                 if let Some(entry) = self.info_entry.as_ref() {
                     crate::ui::info::render(frame, area, entry, self.config.ui.active_colors());
@@ -1923,6 +1999,26 @@ impl App {
                     area,
                     "Delete forever",
                     &format!("Delete \"{name}\" permanently? This cannot be undone."),
+                    self.config.ui.active_colors(),
+                    crate::ui::dialog::Kind::Danger,
+                );
+            }
+            AppMode::ConfirmEmptyTrash => {
+                // The number is the number of items that are really there,
+                // so the question and the work agree.
+                let count = self.trash_entries.len();
+                let message = match count {
+                    0 => "The trash is already empty.".to_string(),
+                    1 => "Delete 1 item permanently? This cannot be undone.".to_string(),
+                    count => {
+                        format!("Delete {count} items permanently? This cannot be undone.")
+                    }
+                };
+                crate::ui::prompt::render_confirm(
+                    frame,
+                    area,
+                    "Empty trash",
+                    &message,
                     self.config.ui.active_colors(),
                     crate::ui::dialog::Kind::Danger,
                 );
@@ -2015,6 +2111,9 @@ impl App {
                     AppMode::QueueManager => self.handle_queue(key).await?,
                     AppMode::ThemePicker => self.handle_theme_picker(key),
                     AppMode::BookmarkPicker => self.handle_bookmark_picker(key).await?,
+                    AppMode::GotoPath => self.handle_goto_path(key).await?,
+                    AppMode::Chmod => self.handle_chmod(key).await?,
+                    AppMode::ConfirmEmptyTrash => self.handle_confirm_empty_trash(key).await?,
                 }
             }
             Event::Mouse(mouse) => {
@@ -2432,6 +2531,23 @@ impl App {
                         .unwrap_or(0);
                     self.mode = AppMode::ThemePicker;
                 }
+                Action::GotoPath => {
+                    self.goto_path_buffer.clear();
+                    self.mode = AppMode::GotoPath;
+                }
+                Action::Chmod => self.start_chmod(),
+                Action::Extract => self.extract_selected().await?,
+                Action::ToggleDirsFirst => {
+                    // The folders are put first or last right away, so the
+                    // user sees the answer without waiting for the disk.
+                    self.dirs_first = !self.dirs_first;
+                    self.keep_settings();
+                    self.sort_entries_now();
+                    self.request_preview();
+                }
+                Action::ToggleParent => {
+                    self.config.ui.show_parent = !self.config.ui.show_parent;
+                }
             }
         }
         Ok(())
@@ -2783,6 +2899,207 @@ impl App {
         self.preview_protocol = None;
     }
 
+    /// The prompt that asks for a path to go to.
+    ///
+    /// A folder is opened. A file brings the folder that holds it, with the
+    /// file under the cursor. A path that is not there keeps the prompt
+    /// open, so the user can change the answer.
+    async fn handle_goto_path(&mut self, key: crossterm::event::KeyEvent) -> Result<()> {
+        use crossterm::event::KeyCode;
+
+        match key.code {
+            KeyCode::Esc => {
+                self.mode = AppMode::Normal;
+                self.goto_path_buffer.clear();
+            }
+            KeyCode::Enter => {
+                let text = self.goto_path_buffer.trim().to_string();
+                if text.is_empty() {
+                    self.mode = AppMode::Normal;
+                    self.goto_path_buffer.clear();
+                    return Ok(());
+                }
+
+                let path = self.resolve_path(&text);
+
+                if path.is_dir() {
+                    self.goto_path_buffer.clear();
+                    self.mode = AppMode::Normal;
+                    self.clear_marks();
+                    self.current_path = path;
+                    self.search_query.clear();
+                    self.clear_listing();
+                    self.refresh();
+                    return Ok(());
+                }
+
+                if path.exists() {
+                    // A file: the folder that holds it is opened and the
+                    // file is put under the cursor.
+                    let name = path
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .unwrap_or("")
+                        .to_string();
+                    if let Some(parent) = path.parent() {
+                        self.goto_path_buffer.clear();
+                        self.mode = AppMode::Normal;
+                        self.clear_marks();
+                        self.current_path = parent.to_path_buf();
+                        self.search_query.clear();
+                        self.keep_selection = Some(name);
+                        self.clear_listing();
+                        self.refresh();
+                    }
+                    return Ok(());
+                }
+
+                // The path is not there. The prompt stays open, so the
+                // answer can be changed.
+                self.notice = Some(format!("There is no \"{text}\""));
+            }
+            KeyCode::Backspace => {
+                self.goto_path_buffer.pop();
+            }
+            KeyCode::Char(character) => {
+                self.goto_path_buffer.push(character);
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// The path the user typed, as a path on the disk.
+    ///
+    /// A `~` is the home folder of the user. A path that is not absolute
+    /// is looked for in the folder that is on the screen.
+    fn resolve_path(&self, text: &str) -> PathBuf {
+        let expanded = if text == "~" {
+            dirs::home_dir().unwrap_or_else(|| PathBuf::from(text))
+        } else if let Some(rest) = text.strip_prefix("~/") {
+            match dirs::home_dir() {
+                Some(home) => home.join(rest),
+                None => PathBuf::from(text),
+            }
+        } else {
+            PathBuf::from(text)
+        };
+
+        if expanded.is_absolute() {
+            expanded
+        } else {
+            self.current_path.join(expanded)
+        }
+    }
+
+    /// Ask for new permissions for the file on the screen.
+    ///
+    /// The permissions of the file are the start of the answer, so one
+    /// digit can be changed and the rest left alone.
+    fn start_chmod(&mut self) {
+        let Some(entry) = self.selected_entry() else {
+            self.notice = Some("There is no file on the screen".to_string());
+            return;
+        };
+        self.chmod_buffer = format!("{:03o}", entry.permissions & 0o777);
+        self.mode = AppMode::Chmod;
+    }
+
+    /// The prompt that asks for the permissions of a file.
+    async fn handle_chmod(&mut self, key: crossterm::event::KeyEvent) -> Result<()> {
+        use crossterm::event::KeyCode;
+
+        match key.code {
+            KeyCode::Esc => {
+                self.mode = AppMode::Normal;
+                self.chmod_buffer.clear();
+            }
+            KeyCode::Enter => {
+                let text = self.chmod_buffer.trim().to_string();
+                let Some(mode) = parse_mode(&text) else {
+                    self.notice = Some(format!(
+                        "\"{text}\" is not a mode — use three or four digits, like 755"
+                    ));
+                    return Ok(());
+                };
+
+                let Some(entry) = self.selected_entry().cloned() else {
+                    self.mode = AppMode::Normal;
+                    self.chmod_buffer.clear();
+                    return Ok(());
+                };
+
+                match set_permissions(&entry.path, mode) {
+                    Ok(()) => {
+                        self.mode = AppMode::Normal;
+                        self.chmod_buffer.clear();
+                        self.notice = Some(format!(
+                            "{} is now {} ({:o})",
+                            entry.name,
+                            crate::ui::format::format_permissions(mode),
+                            mode
+                        ));
+                        self.refresh();
+                    }
+                    Err(error) => {
+                        self.notice = Some(format!("Could not change the permissions: {error}"));
+                    }
+                }
+            }
+            KeyCode::Backspace => {
+                self.chmod_buffer.pop();
+            }
+            KeyCode::Char(character) if character.is_ascii_digit() => {
+                // A mode has three digits, or four with the bit of the
+                // set-user-id in front.
+                if self.chmod_buffer.len() < 4 {
+                    self.chmod_buffer.push(character);
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// Unpack the archive that is on the screen.
+    ///
+    /// The content goes into a new folder next to the archive. Nothing that
+    /// is already there is touched.
+    async fn extract_selected(&mut self) -> Result<()> {
+        let Some(entry) = self.selected_entry().cloned() else {
+            self.notice = Some("There is no file on the screen".to_string());
+            return Ok(());
+        };
+
+        if crate::extract::kind_of(&entry.path).is_none() {
+            self.notice = Some(format!(
+                "{} is not an archive that can be unpacked",
+                entry.name
+            ));
+            return Ok(());
+        }
+
+        let path = entry.path.clone();
+        let name = entry.name.clone();
+        // The work is done in the background, so a big archive does not
+        // freeze the window.
+        let result = tokio::task::spawn_blocking(move || crate::extract::extract(&path)).await;
+
+        match result {
+            Ok(Ok(target)) => {
+                self.notice = Some(format!("{name} was unpacked into {}", target.display()));
+                self.refresh();
+            }
+            Ok(Err(error)) => {
+                self.notice = Some(format!("Could not unpack {name}: {error}"));
+            }
+            Err(_) => {
+                self.notice = Some(format!("Could not unpack {name}"));
+            }
+        }
+        Ok(())
+    }
+
     async fn enter(&mut self) -> Result<()> {
         if let Some(entry) = self.selected_entry().cloned() {
             // Follow symlinks to directories when entering.
@@ -3092,6 +3409,8 @@ impl App {
                 status: QueueStatus::Pending,
                 overwrite,
                 error: None,
+                bytes_done: 0,
+                bytes_total: 0,
             });
             self.next_queue_id += 1;
             added += 1;
@@ -3144,7 +3463,20 @@ impl App {
 
         tokio::spawn(async move {
             for (id, item) in tasks {
-                let result = execute_queue_item(&item).await;
+                // The progress is told to the interface as the work goes,
+                // so a big copy is not the same as a small one.
+                let progress_tx = tx.clone();
+                let mut last_sent = 0u64;
+                let mut report = move |done: u64, total: u64| {
+                    // Only a message every few hundred kilobytes, so a
+                    // folder with many small files does not drown the
+                    // interface in messages.
+                    if done == 0 || done == total || done.saturating_sub(last_sent) >= 256 * 1024 {
+                        last_sent = done;
+                        let _ = progress_tx.send(QueueEvent::Progress { id, done, total });
+                    }
+                };
+                let result = execute_queue_item(&item, &mut report).await;
                 let _ = tx.send(QueueEvent::Finished(id, result));
             }
             let _ = tx.send(QueueEvent::AllDone);
@@ -3161,12 +3493,21 @@ impl App {
                         Ok(()) => {
                             item.status = QueueStatus::Done;
                             item.error = None;
+                            item.bytes_done = item.bytes_total;
                         }
                         Err(error) => {
                             item.status = QueueStatus::Failed;
                             item.error = Some(error);
                         }
                     }
+                }
+            }
+            QueueEvent::Progress { id, done, total } => {
+                // The task may have been taken out of the list while the
+                // worker was busy, so it is looked up by id.
+                if let Some(item) = self.queue.iter_mut().find(|item| item.id == id) {
+                    item.bytes_done = done;
+                    item.bytes_total = total;
                 }
             }
             QueueEvent::AllDone => {
@@ -3442,7 +3783,54 @@ impl App {
             KeyCode::Delete | KeyCode::Char('d') if self.selected_trash_item().is_some() => {
                 self.mode = AppMode::ConfirmPurge;
             }
+            KeyCode::Char('E') => {
+                if self.trash_entries.is_empty() {
+                    self.notice = Some("The trash is already empty".to_string());
+                } else {
+                    self.mode = AppMode::ConfirmEmptyTrash;
+                }
+            }
             _ => {}
+        }
+        Ok(())
+    }
+
+    /// Delete everything in the trash. This cannot be undone, so it asks
+    /// first.
+    async fn handle_confirm_empty_trash(&mut self, key: crossterm::event::KeyEvent) -> Result<()> {
+        use crossterm::event::KeyCode;
+        use trash::os_limited::purge_all;
+
+        match key.code {
+            KeyCode::Char('y') | KeyCode::Char('Y') => {
+                self.mode = AppMode::TrashBrowser;
+
+                // The items of the list are the ones that are deleted, so
+                // the number in the question is the number that is done.
+                let items = std::mem::take(&mut self.trash_items);
+                let count = items.len();
+                if count == 0 {
+                    self.notice = Some("The trash is already empty".to_string());
+                    return Ok(());
+                }
+
+                match purge_all(items) {
+                    Ok(()) => {
+                        self.notice = Some(format!(
+                            "Deleted {} item{} from the trash",
+                            count,
+                            if count == 1 { "" } else { "s" }
+                        ));
+                    }
+                    Err(error) => {
+                        self.notice = Some(format!("Could not empty the trash: {error}"));
+                    }
+                }
+                self.refresh_trash().await?;
+            }
+            _ => {
+                self.mode = AppMode::TrashBrowser;
+            }
         }
         Ok(())
     }
@@ -4017,6 +4405,33 @@ fn delete_message(paths: &[std::path::PathBuf], to_trash: bool) -> String {
     }
 }
 
+/// The mode of a file from what the user typed.
+///
+/// Three digits are the rights of the owner, the group and the others.
+/// Four digits have the extra bit of the set-user-id in front. Only the
+/// digits of the eight are allowed, so a mode is never read as something
+/// else.
+fn parse_mode(text: &str) -> Option<u32> {
+    if text.len() != 3 && text.len() != 4 {
+        return None;
+    }
+    if !text
+        .chars()
+        .all(|character| ('0'..='7').contains(&character))
+    {
+        return None;
+    }
+    u32::from_str_radix(text, 8).ok()
+}
+
+/// Give a file the permissions the user asked for.
+fn set_permissions(path: &Path, mode: u32) -> std::result::Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+        .map_err(|error| error.to_string())
+}
+
 fn page_size() -> usize {
     crossterm::terminal::size()
         .map(|(_, height)| height.saturating_sub(5) as usize)
@@ -4113,7 +4528,13 @@ fn zoom_image(img: image::DynamicImage, zoom: f32) -> image::DynamicImage {
     img.resize(width, height, image::imageops::FilterType::Triangle)
 }
 
-async fn execute_queue_item(item: &QueueItem) -> std::result::Result<(), String> {
+async fn execute_queue_item<F>(
+    item: &QueueItem,
+    on_progress: &mut F,
+) -> std::result::Result<(), String>
+where
+    F: FnMut(u64, u64) + Send,
+{
     if item.src == item.dst {
         return Err("source and destination are identical".to_string());
     }
@@ -4132,8 +4553,8 @@ async fn execute_queue_item(item: &QueueItem) -> std::result::Result<(), String>
     crate::transfer::check_transfer(&item.src, &item.dst)?;
 
     match item.op.as_str() {
-        "copy" => copy_over(item).await,
-        "move" => move_over(item).await,
+        "copy" => copy_over(item, on_progress).await,
+        "move" => move_over(item, on_progress).await,
         other => Err(format!("unknown operation: {other}")),
     }
 }
@@ -4148,7 +4569,10 @@ async fn is_folder(path: &Path) -> bool {
 
 /// Copy to a scratch name first and only then put it in place. A copy that
 /// fails halfway through can therefore never destroy the file it replaces.
-async fn copy_over(item: &QueueItem) -> std::result::Result<(), String> {
+async fn copy_over<F>(item: &QueueItem, on_progress: &mut F) -> std::result::Result<(), String>
+where
+    F: FnMut(u64, u64) + Send,
+{
     let src_is_folder = is_folder(&item.src).await;
     let dst_is_folder = is_folder(&item.dst).await;
 
@@ -4161,14 +4585,16 @@ async fn copy_over(item: &QueueItem) -> std::result::Result<(), String> {
     // Two folders are merged, so the other content of the destination
     // folder is not lost.
     if src_is_folder && dst_is_folder {
-        return crate::transfer::merge_dir(&item.src, &item.dst).await;
+        return crate::transfer::merge_dir_with_progress(&item.src, &item.dst, on_progress).await;
     }
 
     let temp = crate::transfer::scratch_name(&item.dst);
     // A scratch name of an earlier run may still be there.
     let _ = crate::transfer::remove_path(&temp).await;
 
-    if let Err(error) = crate::transfer::copy_path(&item.src, &temp).await {
+    if let Err(error) =
+        crate::transfer::copy_path_with_progress(&item.src, &temp, on_progress).await
+    {
         let _ = crate::transfer::remove_path(&temp).await;
         return Err(error);
     }
@@ -4189,7 +4615,10 @@ async fn copy_over(item: &QueueItem) -> std::result::Result<(), String> {
 /// Move the source. Renaming replaces a file in one step. A directory has to
 /// be swapped out, so the new one is built next to it first and only then put
 /// in place. Across filesystems the move falls back to copy + delete.
-async fn move_over(item: &QueueItem) -> std::result::Result<(), String> {
+async fn move_over<F>(item: &QueueItem, on_progress: &mut F) -> std::result::Result<(), String>
+where
+    F: FnMut(u64, u64) + Send,
+{
     let src_is_folder = is_folder(&item.src).await;
     let dst_is_folder = is_folder(&item.dst).await;
 
@@ -4202,7 +4631,7 @@ async fn move_over(item: &QueueItem) -> std::result::Result<(), String> {
     // Two folders are merged, so the other content of the destination
     // folder is not lost.
     if src_is_folder && dst_is_folder {
-        crate::transfer::merge_dir(&item.src, &item.dst).await?;
+        crate::transfer::merge_dir_with_progress(&item.src, &item.dst, on_progress).await?;
         return crate::transfer::remove_path(&item.src)
             .await
             .map_err(|error| format!("copied but could not remove source: {error}"));
@@ -4215,7 +4644,9 @@ async fn move_over(item: &QueueItem) -> std::result::Result<(), String> {
         // copy is complete.
         let temp = crate::transfer::scratch_name(&item.dst);
         let _ = crate::transfer::remove_path(&temp).await;
-        if let Err(error) = crate::transfer::copy_path(&item.src, &temp).await {
+        if let Err(error) =
+            crate::transfer::copy_path_with_progress(&item.src, &temp, on_progress).await
+        {
             let _ = crate::transfer::remove_path(&temp).await;
             return Err(error);
         }
@@ -4238,7 +4669,9 @@ async fn move_over(item: &QueueItem) -> std::result::Result<(), String> {
                 // real copy followed by removing the source.
                 let temp = crate::transfer::scratch_name(&item.dst);
                 let _ = crate::transfer::remove_path(&temp).await;
-                if let Err(error) = crate::transfer::copy_path(&item.src, &temp).await {
+                if let Err(error) =
+                    crate::transfer::copy_path_with_progress(&item.src, &temp, on_progress).await
+                {
                     let _ = crate::transfer::remove_path(&temp).await;
                     return Err(error);
                 }
