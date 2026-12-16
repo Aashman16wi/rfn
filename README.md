@@ -5,15 +5,17 @@ previews for as many file types as I could wire up.
 
 ![rfn demo](rfn.gif)
 
-This is a personal project and a work in progress. Prebuilt binaries are
-available on the [releases page](https://github.com/Aashman16wi/rfn/releases).
+This is a personal project and a work in progress. The releases page has no
+binaries yet: build it with Cargo (below), take the newest code straight from
+the repository, or install the published version from crates.io with
+`cargo install rfn`.
 
 ```text
  rfn  ~ › projects › rfn                                                        12 items
 ╭ projects ─────────────╮ ╭ rfn ──────────────────────────────────╮ ╭ Preview ───────────────────────────────╮
 │  󰉋 dotfiles/          │ │▍  Cargo.toml                    1.3K | │ [package]                              │
 │  󰉋 notes/             │ │  󰍔 README.md                     2.1K │ │ name = "rfn"                           │
-│  󰉋 scratch/           │ │  󰉋 src/                               │ │ version = "0.1.0"                      │
+│  󰉋 scratch/           │ │  󰉋 src/                               │ │ version = "0.2.0"                      │
 │                       │ │  󰊢 .gitignore                     20B │ │                                        │
 │                       │ │   rust-toolchain.toml            42B │ │                                        │
 ╰───────────────────────╯ ╰───────────────────────────────────────╯ ╰────────────────────────────────────────╯
@@ -38,6 +40,8 @@ available on the [releases page](https://github.com/Aashman16wi/rfn/releases).
   - SVG and PDF first page (rendered to a PNG thumbnail)
   - PDF text extraction when a thumbnail cannot be made
   - archive contents for zip, tar, tar.gz, tar.xz, tar.bz2 and tar.zst
+  - binary files as a list of bytes, with the offset and the letters behind
+    them
 - Previews are made in the background, so a big picture or a slow file never
   freezes the window.
 - The window follows the disk: a file that appears or disappears shows up on
@@ -49,12 +53,22 @@ available on the [releases page](https://github.com/Aashman16wi/rfn/releases).
 - Copy, cut, paste (asks before overwriting), rename, create, delete.
 - Copying is careful: links stay links, two folders are merged instead of
   replaced, and a folder is never put inside itself.
-- Delete moves files to the system trash by default; trash browser (`T`) for restore.
-- Persistent copy/move queue (`Q`) for background operations.
+- Delete moves files to the system trash by default; trash browser (`T`) for
+  restore, and `E` in the trash browser empties the whole trash (after asking
+  how many items it holds).
+- Persistent copy/move queue (`Q`) for background operations. The queue shows
+  how far a running task is, in bytes and in percent.
 - Preview scroll (`J`/`K`), image zoom (`=`/`-`) and reset (`0`).
 - Bookmarks (`m`/`M`): `m` marks the current directory, `M` opens the bookmark list.
 - Mark every file (`a`), turn the marks around (`A`), file info (`i`).
 - Run a command in the current directory (`;`) and put a path on the clipboard (`Y`).
+- Go to a path (`:`, `Ctrl+p`): a folder is opened, a file brings the folder
+  that holds it with the file under the cursor. `~` is the home folder and a
+  relative path is looked for in the folder on the screen.
+- Change the permissions of a file (`C`): the rights are shown in words, and
+  the new mode is typed as three or four digits, like `755`.
+- Unpack an archive (`e`): the content goes into a new folder next to the
+  archive. A folder that is already there is never filled up.
 - The program that opens a file can be chosen, and it can run in the terminal
   (so `nvim` works without fighting over the screen). Text files go to that
   program, pictures and the rest go to the desktop.
@@ -63,10 +77,12 @@ available on the [releases page](https://github.com/Aashman16wi/rfn/releases).
   prints the path of the entry that was on the screen (or writes it to a
   file, so a shell can use it).
 - Directories load in the background, so a big folder never freezes the interface.
-- Hidden-file toggle and sort by name/size/time/extension. Names are read the
-  way a person reads them, so `file2` comes before `file10`.
+- Hidden-file toggle and sort by name/size/time/extension/type. Names are read
+  the way a person reads them, so `file2` comes before `file10`.
 - Every folder keeps its own sort order and its own hidden-file setting, and
   it keeps them when rfn is closed and opened again.
+- The folders can be put first or last (`D`), and the parent column can be
+  hidden (`Ctrl+b`). Every folder remembers its own answer.
 - Plugins: small programs in any language that hear about events and can
   notify, change folder, move the cursor, run a command or take a key.
 - Nerd Font icons; sixteen built-in themes: `tokyo-night` (default),
@@ -78,7 +94,8 @@ available on the [releases page](https://github.com/Aashman16wi/rfn/releases).
 
 ## Requirements
 
-- Linux (it may work on macOS; I have not tested it).
+- Linux or macOS. rfn uses the file system calls of Unix, so it does not
+  build on Windows.
 - A Nerd Font in your terminal for the icons.
 - Rust and Cargo to build.
 
@@ -110,6 +127,13 @@ Or use the install script:
 ./install.sh  # builds with all features, installs to ~/.local/bin/rfn
 ```
 
+Or the makefile, which does the same and can also run the checks:
+
+```bash
+make install   # build and put it in ~/.local/bin/rfn
+make check     # fmt, clippy, tests and the terminal tests
+```
+
 To put it on your PATH manually:
 
 ```bash
@@ -118,8 +142,47 @@ install -Dm755 target/release/rfn ~/.local/bin/rfn
 
 For a minimal build without preview features, use `cargo build --release --no-default-features`.
 
+The version on crates.io is 0.1.0 and was published without the preview
+features, so `cargo install rfn` gives a smaller program. Building from the
+repository gives the full one.
+
 Run `rfn /some/path` to start elsewhere. With no argument it opens your home
 directory.
+
+## Updating
+
+The program in the repository is newer than the one on crates.io.
+
+- The newest code, straight from the repository:
+
+  ```bash
+  cargo install --git https://github.com/Aashman16wi/rfn rfn
+  ```
+
+  The same again later with `cargo install --git ... --force`.
+
+- If you keep the repository: `git pull`, then `make install`.
+
+- `rfn --version` says which one is installed.
+
+## Releases
+
+A version is made in a few steps. Everything that is done is written down in
+[CHANGELOG.md](CHANGELOG.md).
+
+```bash
+# 1. write what changed in CHANGELOG.md
+# 2. put the new version in Cargo.toml
+# 3. check everything
+make check
+# 4. make the tag and push it
+scripts/release.sh --push
+# 5. the workflow builds the programs for Linux and macOS
+```
+
+The tag has to say the same version as `Cargo.toml`, and the checks have to
+be green before anything is built. `scripts/release.sh --dry-run` shows
+everything the script would do without tagging anything.
 
 ### The terminal and the shell
 
@@ -184,6 +247,12 @@ max_size = 1048576
 quit = ["q", "ctrl+c"]
 toggle_preview = ["P"]
 sort = ["s"]
+# Every new key can be changed the same way.
+goto_path = [":", "ctrl+p"]
+chmod = ["C"]
+extract = ["e"]
+toggle_dirs_first = ["D"]
+toggle_parent = ["ctrl+b"]
 ```
 
 ## Plugins
@@ -260,10 +329,13 @@ sandboxed; only add programs you trust.
 | `l` / `→` / `Enter` | Enter directory / open file |
 | `H` / `Ctrl+h` | Go to parent |
 | `~` | Go to home |
+| `:` / `Ctrl+p` | Go to a path |
 | `Home` / `G` / `End` | Top / bottom |
 | `Ctrl+u` / `Ctrl+d` | Page up / down |
 | `n` / `N` | New file / directory |
 | `r` | Rename |
+| `C` | Change the permissions of a file |
+| `e` | Unpack an archive into a new folder |
 | `d` / `Delete` | Delete (asks first; moves to trash by default) |
 | `y` / `x` / `p` | Copy / cut / paste |
 | `v` | Start visual selection |
@@ -277,9 +349,11 @@ sandboxed; only add programs you trust.
 | `1` – `9` | Jump to tab |
 | `.` | Toggle hidden files |
 | `P` | Toggle preview |
+| `Ctrl+b` | Toggle the parent column |
 | `g` | Toggle git status |
 | `R` / `Ctrl+r` | Refresh |
 | `s` / `S` | Cycle sort / reverse |
+| `D` | Folders first or last |
 | `/` | Search in the names |
 | `f` | Search inside the files (needs ripgrep) |
 | `?` | Help |
@@ -290,6 +364,7 @@ sandboxed; only add programs you trust.
 | `=` / `-` | Image zoom in / out |
 | `0` | Reset preview (scroll and zoom) |
 | `T` | Trash browser |
+| `E` | Empty the whole trash (in the trash browser) |
 | `o` | Open with command |
 | `;` | Run a command in this folder |
 | `Y` | Put the path on the clipboard |
@@ -341,7 +416,8 @@ background, and `Q` opens the queue manager:
 | `Esc` | Close |
 
 Tasks show `PEND`, `RUN`, `DONE` or `FAIL` and survive a restart, so a failed
-copy can be retried later.
+copy can be retried later. A task that is running also shows how far it is,
+in percent and in bytes, so a copy of 4 GB does not look like a copy of 4 KB.
 
 A copy is careful with your files: a link stays a link, two folders are merged
 instead of one replacing the other, and a folder is never put inside itself.
@@ -354,6 +430,31 @@ folder away.
 the screen is given to it, so the output is visible. The commands that were run
 before can be called again with the arrow keys.
 
+### Going to a path
+
+`:` (or `Ctrl+p`) opens a prompt for a path. `~` is the home folder, and a
+path that does not start with `/` is looked for in the folder that is on the
+screen.
+
+- A folder is opened.
+- A file brings the folder that holds it, with the file under the cursor.
+- A path that is not there keeps the prompt open, so the answer can be
+  changed.
+
+### Permissions
+
+`C` opens a prompt for the permissions of the file on the screen. The rights
+are shown in words (`rwxr-xr-x`) and the new mode is typed as three or four
+digits (`755`, or `4755` for the set-user-id bit). A mode that is not a mode
+is refused and the prompt stays open.
+
+### Unpacking an archive
+
+`e` unpacks the archive that is on the screen. The content goes into a new
+folder next to the archive: `photos.tar.gz` becomes `photos` in the same
+folder. A folder that is already there is never filled up, and a path inside
+the archive that would leave the new folder is refused.
+
 ### Trash browser
 
 `T` opens the list of files that are in the system trash:
@@ -364,6 +465,7 @@ before can be called again with the arrow keys.
 | `Enter` | Go to the folder the file was deleted from |
 | `r` | Restore the file |
 | `d` / `Delete` | Delete it forever (asks first) |
+| `E` | Empty the whole trash (asks how many items it holds first) |
 | `Esc` | Close |
 
 ### Bookmarks
@@ -418,7 +520,8 @@ spacing and the order of the sections are left alone.
   and tells you, instead of replacing the old file.
 - The UI is designed for terminals at least 100 columns wide; narrower
   terminals hide the parent column first.
-- Only Linux is tested.
+- Only Linux is tested. macOS is built by the release workflow, but nobody
+  has run rfn there yet.
 
 
 ## Comparison
