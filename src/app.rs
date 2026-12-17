@@ -1070,7 +1070,7 @@ impl App {
     }
 
     async fn refresh_trash(&mut self) -> Result<()> {
-        use trash::os_limited::{list, metadata};
+        use crate::trash_os::{list, metadata};
 
         self.trash_entries.clear();
         self.trash_items.clear();
@@ -4018,7 +4018,7 @@ impl App {
                 let Some(item) = self.selected_trash_item().cloned() else {
                     return Ok(());
                 };
-                use trash::os_limited::restore_all;
+                use crate::trash_os::restore_all;
                 match restore_all(std::iter::once(item)) {
                     Ok(()) => {
                         self.notice = Some("Restored".to_string());
@@ -4047,8 +4047,8 @@ impl App {
     /// Delete everything in the trash. This cannot be undone, so it asks
     /// first.
     async fn handle_confirm_empty_trash(&mut self, key: crossterm::event::KeyEvent) -> Result<()> {
+        use crate::trash_os::purge_all;
         use crossterm::event::KeyCode;
-        use trash::os_limited::purge_all;
 
         match key.code {
             KeyCode::Char('y') | KeyCode::Char('Y') => {
@@ -4087,8 +4087,8 @@ impl App {
     /// Permanent deletion of a trash item. This cannot be undone, so it asks
     /// first.
     async fn handle_confirm_purge(&mut self, key: crossterm::event::KeyEvent) -> Result<()> {
+        use crate::trash_os::purge_all;
         use crossterm::event::KeyCode;
-        use trash::os_limited::purge_all;
 
         match key.code {
             KeyCode::Char('y') | KeyCode::Char('Y') => {
@@ -4698,7 +4698,7 @@ impl App {
         // are the files that were just sent to the trash, and they can be
         // put back.
         let before: HashSet<std::ffi::OsString> = if self.config.behavior.use_trash {
-            trash::os_limited::list()
+            crate::trash_os::list()
                 .map(|items| items.into_iter().map(|item| item.id).collect())
                 .unwrap_or_default()
         } else {
@@ -4725,7 +4725,7 @@ impl App {
         // What went to the trash can be put back, so it goes on the undo
         // stack. What was deleted for good cannot.
         if self.config.behavior.use_trash
-            && let Ok(items) = trash::os_limited::list()
+            && let Ok(items) = crate::trash_os::list()
         {
             for item in items {
                 let is_new = !before.contains(&item.id);

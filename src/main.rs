@@ -13,6 +13,7 @@ mod search;
 mod state;
 mod terminal;
 mod transfer;
+mod trash_os;
 mod types;
 mod ui;
 mod undo;

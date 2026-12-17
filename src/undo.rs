@@ -126,7 +126,7 @@ pub async fn take_back(step: &Step) -> Result<String, String> {
         }
 
         Step::Trashed { item } => {
-            use trash::os_limited::restore_all;
+            use crate::trash_os::restore_all;
             restore_all(std::iter::once(item.clone()))
                 .map_err(|error| format!("Could not put it back: {error}"))?;
             Ok(format!("Restored \"{}\"", item.name.to_string_lossy()))
