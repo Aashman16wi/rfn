@@ -60,6 +60,10 @@ Published on crates.io on 2026-12-17.
 - The install script reads `--features` the way it says it does.
 - The release workflow builds Linux and macOS. The Windows target is gone,
   because rfn uses the file system calls of Unix and never built there.
+- rfn builds on macOS again. The trash browser and the undo of a file that
+  went to the trash are not there on macOS: the trash of macOS is a folder
+  that the system keeps for itself, and it cannot be read or changed from a
+  program. The rest of rfn works the same way there.
 
 ## 0.1.0
 

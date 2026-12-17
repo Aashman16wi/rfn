@@ -622,6 +622,10 @@ spacing and the order of the sections are left alone.
   terminals hide the parent column first.
 - Only Linux is tested. macOS is built by the release workflow, but nobody
   has run rfn there yet.
+- The trash browser (`T`) and the undo of a file that went to the trash are
+  not there on macOS. The trash of macOS is a folder that the system keeps
+  for itself, and it cannot be read or changed from a program. Everywhere
+  else both work.
 
 
 ## Comparison
