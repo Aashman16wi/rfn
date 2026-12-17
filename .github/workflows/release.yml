@@ -26,7 +26,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq librsvg2-dev poppler-utils libssl-dev pkg-config
+          sudo apt-get install -y -qq libssl-dev pkg-config
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.100.1
@@ -144,12 +144,16 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq librsvg2-dev poppler-utils libssl-dev pkg-config
+          sudo apt-get install -y -qq libssl-dev pkg-config
 
       - name: Install system dependencies (macOS)
         if: runner.os == 'macOS'
         run: |
-          brew install librsvg poppler pkg-config openssl
+          # Only OpenSSL and pkg-config are needed to build the program.
+          # The pictures of PDF and SVG files are made by other programs
+          # (poppler-utils and librsvg) that rfn calls while it runs, so
+          # they are not needed to make it.
+          brew install pkg-config openssl
           echo "OPENSSL_DIR=$(brew --prefix openssl)" >> $GITHUB_ENV
           echo "OPENSSL_LIB_DIR=$(brew --prefix openssl)/lib" >> $GITHUB_ENV
           echo "OPENSSL_INCLUDE_DIR=$(brew --prefix openssl)/include" >> $GITHUB_ENV
