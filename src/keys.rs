@@ -71,6 +71,8 @@ pub enum Action {
     HistoryForward,
     /// Make a link to the file on the screen.
     Symlink,
+    /// Show the drives and the places that are mounted.
+    Drives,
 }
 
 pub struct KeyMapper {
@@ -142,6 +144,7 @@ impl KeyMapper {
         Self::add_keys(&mut map, &config.history_back, Action::HistoryBack);
         Self::add_keys(&mut map, &config.history_forward, Action::HistoryForward);
         Self::add_keys(&mut map, &config.symlink, Action::Symlink);
+        Self::add_keys(&mut map, &config.drives, Action::Drives);
 
         Self { map }
     }
@@ -210,6 +213,10 @@ mod tests {
         assert_eq!(
             press(KeyCode::Char('z'), KeyModifiers::empty()),
             Some(Action::Symlink)
+        );
+        assert_eq!(
+            press(KeyCode::Char('d'), KeyModifiers::CONTROL),
+            Some(Action::Drives)
         );
         assert_eq!(
             press(KeyCode::Char('u'), KeyModifiers::empty()),

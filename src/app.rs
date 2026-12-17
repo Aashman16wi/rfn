@@ -193,6 +193,9 @@ pub struct App {
     /// The real trash items, in the same order as `trash_entries`.
     trash_items: Vec<trash::TrashItem>,
     trash_list_state: ratatui::widgets::ListState,
+    /// The drives of the machine, when the drives box is open.
+    devices: Vec<crate::devices::Device>,
+    devices_state: ratatui::widgets::ListState,
     open_with_buffer: String,
     /// The command that is being typed for the shell.
     shell_buffer: String,
@@ -372,6 +375,8 @@ impl App {
             trash_entries: Vec::new(),
             trash_items: Vec::new(),
             trash_list_state: ratatui::widgets::ListState::default(),
+            devices: Vec::new(),
+            devices_state: ratatui::widgets::ListState::default(),
             open_with_buffer: String::new(),
             shell_buffer: String::new(),
             shell_history: Vec::new(),
@@ -2113,6 +2118,15 @@ impl App {
                     self.config.ui.active_colors(),
                 );
             }
+            AppMode::Drives => {
+                crate::ui::devices::render(
+                    frame,
+                    area,
+                    &self.devices,
+                    &mut self.devices_state,
+                    self.config.ui.active_colors(),
+                );
+            }
             _ => {}
         }
     }
@@ -2173,6 +2187,7 @@ impl App {
                     AppMode::GotoPath => self.handle_goto_path(key).await?,
                     AppMode::Chmod => self.handle_chmod(key).await?,
                     AppMode::Symlink => self.handle_symlink(key).await?,
+                    AppMode::Drives => self.handle_drives(key).await?,
                     AppMode::ConfirmEmptyTrash => self.handle_confirm_empty_trash(key).await?,
                 }
             }
@@ -2334,26 +2349,13 @@ impl App {
 
         // Vim-style jump keys that do not need a config entry.
         let page = page_size();
-        if key.modifiers.contains(KeyModifiers::CONTROL) {
-            match key.code {
-                KeyCode::Char('d') => {
-                    page_down(&mut self.list_state, self.display.len(), page);
-                    if self.mode == AppMode::Visual {
-                        self.mark_current();
-                    }
-                    self.request_preview();
-                    return Ok(());
-                }
-                KeyCode::Char('u') => {
-                    page_up(&mut self.list_state, self.display.len(), page);
-                    if self.mode == AppMode::Visual {
-                        self.mark_current();
-                    }
-                    self.request_preview();
-                    return Ok(());
-                }
-                _ => {}
+        if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('u') {
+            page_up(&mut self.list_state, self.display.len(), page);
+            if self.mode == AppMode::Visual {
+                self.mark_current();
             }
+            self.request_preview();
+            return Ok(());
         }
         match key.code {
             KeyCode::PageDown => {
@@ -2608,6 +2610,11 @@ impl App {
                 Action::HistoryBack => self.history_back(),
                 Action::HistoryForward => self.history_forward(),
                 Action::Symlink => self.start_symlink(),
+                Action::Drives => {
+                    self.devices = crate::devices::list().await;
+                    self.fix_devices_selection();
+                    self.mode = AppMode::Drives;
+                }
             }
         }
         Ok(())
@@ -4420,6 +4427,133 @@ impl App {
                 .min(self.queue.len() - 1);
             self.queue_state.select(Some(selected));
         }
+    }
+
+    /// The box with the drives of the machine.
+    ///
+    /// The drives are asked for when the box opens, so a drive that was
+    /// plugged in after that is found the next time the box opens.
+    async fn handle_drives(&mut self, key: crossterm::event::KeyEvent) -> Result<()> {
+        use crossterm::event::KeyCode;
+
+        match key.code {
+            KeyCode::Esc => {
+                self.mode = AppMode::Normal;
+                self.devices.clear();
+            }
+            KeyCode::Up | KeyCode::Char('k') => {
+                previous(&mut self.devices_state, self.devices.len());
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                next(&mut self.devices_state, self.devices.len());
+            }
+            KeyCode::Home => {
+                self.devices_state.select(Some(0));
+                *self.devices_state.offset_mut() = 0;
+            }
+            KeyCode::End => {
+                if !self.devices.is_empty() {
+                    self.devices_state.select(Some(self.devices.len() - 1));
+                }
+            }
+            KeyCode::Enter => self.open_selected_device().await,
+            KeyCode::Char('m') => self.mount_selected_device().await,
+            KeyCode::Char('u') => self.unmount_selected_device().await,
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// The drive the cursor is on.
+    fn selected_device(&self) -> Option<&crate::devices::Device> {
+        self.devices_state
+            .selected()
+            .and_then(|index| self.devices.get(index))
+    }
+
+    /// Go to the place where the drive is mounted.
+    async fn open_selected_device(&mut self) {
+        let Some(device) = self.selected_device().cloned() else {
+            return;
+        };
+        let Some(place) = device.mount.clone() else {
+            self.notice = Some(format!(
+                "{} is not mounted — press m to mount it",
+                device.name
+            ));
+            return;
+        };
+        if !place.is_dir() {
+            self.notice = Some(format!("{} is not mounted any more", device.name));
+            self.devices = crate::devices::list().await;
+            self.fix_devices_selection();
+            return;
+        }
+        self.mode = AppMode::Normal;
+        self.devices.clear();
+        self.go_to_folder(place);
+    }
+
+    /// Ask the system to mount the drive.
+    async fn mount_selected_device(&mut self) {
+        let Some(device) = self.selected_device().cloned() else {
+            return;
+        };
+        if device.is_mounted() {
+            self.notice = Some(format!("{} is already mounted", device.name));
+            return;
+        }
+
+        match crate::devices::mount(&device).await {
+            Ok(place) => {
+                // The system may have put it somewhere else, so the drives
+                // are asked again instead of trusting the words.
+                self.devices = crate::devices::list().await;
+                self.fix_devices_selection();
+                let place = self
+                    .devices
+                    .iter()
+                    .find(|other| other.path == device.path)
+                    .and_then(|other| other.mount.clone())
+                    .or(place);
+                self.notice = Some(match place {
+                    Some(place) => format!("{} is mounted at {}", device.name, place.display()),
+                    None => format!("{} was mounted", device.name),
+                });
+            }
+            Err(error) => self.notice = Some(error),
+        }
+    }
+
+    /// Ask the system to unmount the drive.
+    async fn unmount_selected_device(&mut self) {
+        let Some(device) = self.selected_device().cloned() else {
+            return;
+        };
+        if !device.is_mounted() {
+            self.notice = Some(format!("{} is not mounted", device.name));
+            return;
+        }
+
+        match crate::devices::unmount(&device).await {
+            Ok(()) => {
+                self.devices = crate::devices::list().await;
+                self.fix_devices_selection();
+                self.notice = Some(format!("{} is unmounted", device.name));
+            }
+            Err(error) => self.notice = Some(error),
+        }
+    }
+
+    /// Keep the cursor on a drive that is still there.
+    fn fix_devices_selection(&mut self) {
+        if self.devices.is_empty() {
+            self.devices_state.select(None);
+            return;
+        }
+        let index = self.devices_state.selected().unwrap_or(0);
+        self.devices_state
+            .select(Some(index.min(self.devices.len() - 1)));
     }
 
     /// Bookmark picker: j/k to move, Enter to jump, a to add, d to remove.

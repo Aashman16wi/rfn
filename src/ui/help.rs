@@ -113,7 +113,11 @@ pub fn render(
                     description: "Forward to the folder after",
                 },
                 Entry {
-                    keys: "Ctrl+u / Ctrl+d".into(),
+                    keys: keys(&key_config.drives),
+                    description: "The drives of the machine",
+                },
+                Entry {
+                    keys: "Ctrl+u / PgDn".into(),
                     description: "Page up / down",
                 },
             ],

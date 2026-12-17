@@ -21,6 +21,12 @@ Not published yet.
   of the file is the start of the answer, and a link never replaces an
   existing file. A link in the same folder points at the file by its name, so
   it keeps working when the folder is moved.
+- The drives of the machine (`Ctrl+d`). The parts of the disks are listed with
+  their size, their file system and the place they are mounted at; they can
+  be mounted and unmounted. On Linux rfn reads `/sys/class/block` and
+  `/proc/mounts` and calls `udisksctl`, on macOS it reads the list of
+  `mount` and the list of `diskutil` and calls `diskutil`. The system asks
+  for the password when it is needed; rfn never becomes root.
 - Go to a path (`:`, `Ctrl+p`). A folder is opened, a file brings the folder
   that holds it with the file under the cursor. `~` is the home folder and a
   relative path is looked for in the folder on the screen. A path that is
@@ -46,6 +52,7 @@ Not published yet.
 
 ### Changed
 
+- `Ctrl+d` opens the drives of the machine now. `PageDown` still pages down.
 - The boxes all look the same now: the theme picker, the delete question,
   the bookmarks and the info box share one style.
 - The delete question counts the files that are really marked, and it does

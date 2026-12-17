@@ -2,6 +2,7 @@ mod app;
 mod clipboard;
 mod config;
 mod content_search;
+mod devices;
 mod extract;
 mod fs;
 mod icons;
@@ -337,7 +338,8 @@ KEYBINDINGS:
         Home            Go to top
         G / End         Go to bottom
         [ / ]           Back / forward through the folders you were in
-        Ctrl+u / Ctrl+d Page up / down
+        Ctrl+d          The drives of the machine (mount and unmount)
+        Ctrl+u / PgDn   Page up / down
         Mouse wheel     Scroll the list or the preview
         Left click      Select
         Double click    Open the file or go into the folder

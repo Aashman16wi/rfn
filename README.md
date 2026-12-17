@@ -60,6 +60,10 @@ the repository, or install the published version from crates.io with
   were in, kept across restarts.
 - Links (`z`): a link to the file under the cursor, made in a moment. It
   never replaces an existing file, and it can be taken back.
+- The drives of the machine (`Ctrl+d`): the parts of the disks with their
+  size, their file system and the place they are mounted at. They can be
+  mounted and unmounted, and the system asks for the password when it is
+  needed — rfn never becomes root.
 - Delete moves files to the system trash by default; trash browser (`T`) for
   restore, and `E` in the trash browser empties the whole trash (after asking
   how many items it holds).
@@ -339,7 +343,7 @@ sandboxed; only add programs you trust.
 | `:` / `Ctrl+p` | Go to a path |
 | `[` / `]` | Back / forward through the folders you were in |
 | `Home` / `G` / `End` | Top / bottom |
-| `Ctrl+u` / `Ctrl+d` | Page up / down |
+| `Ctrl+u` / `PageDown` | Page up / down |
 | `n` / `N` | New file / directory |
 | `r` | Rename |
 | `z` | Make a link to the file on the screen |
@@ -374,6 +378,7 @@ sandboxed; only add programs you trust.
 | `=` / `-` | Image zoom in / out |
 | `0` | Reset preview (scroll and zoom) |
 | `T` | Trash browser |
+| `Ctrl+d` | The drives of the machine (mount and unmount) |
 | `E` | Empty the whole trash (in the trash browser) |
 | `o` | Open with command |
 | `;` | Run a command in this folder |
@@ -410,6 +415,33 @@ where the text was found are shown in the preview pane:
 | `j` / `k` | Move through the places that were found |
 | `Enter` | Open the file, with the preview starting at that line |
 | `Esc` | Close the list |
+
+### The drives
+
+`Ctrl+d` opens a box with the drives of the machine. It shows the parts of
+the disks — not the disks themselves, because a disk is not a place where
+files can be put — with the size, the file system and the place each one is
+mounted at.
+
+| Key | Action |
+|-----|--------|
+| `j` / `k` | Move through the drives |
+| `Enter` | Go to the place where the drive is mounted |
+| `m` | Mount the drive |
+| `u` | Unmount the drive |
+| `Esc` | Close |
+
+rfn only looks and asks. On Linux it reads `/sys/class/block` and
+`/proc/mounts` and calls `udisksctl`, which asks your desktop for the
+password if it needs one — rfn never becomes root. On macOS it reads the
+list of `mount` and the list of `diskutil`, and `diskutil` does the work.
+When the program that does the work is not installed, rfn says so instead
+of pretending.
+
+Nothing on a real drive is ever touched by the tests. The tests read a
+folder of their own instead of `/sys` and `/proc`, and the fake `udisksctl`
+is the only program on their `PATH`, so the real one cannot be reached even
+by accident.
 
 ### A link to a file
 

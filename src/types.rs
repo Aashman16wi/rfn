@@ -147,6 +147,8 @@ pub enum AppMode {
     ConfirmEmptyTrash,
     /// The name of a link to the file on the screen is being typed.
     Symlink,
+    /// The drives of the machine are on the screen.
+    Drives,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

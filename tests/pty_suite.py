@@ -1732,6 +1732,128 @@ pathlib.Path({png!r}).write_bytes(data)
     record("the file is still there", os.path.exists(f"{base}/target.txt"))
     app.close()
 
+    # ------------------------------------------------------------- drives
+    # The drives are only read, and the mounting is done by a fake
+    # udisksctl: no real drive of the machine is ever touched. The fake is
+    # the only program on the PATH of the app, so the real udisksctl cannot
+    # be reached even by accident. The disks themselves come from a folder
+    # of the test, so the result does not depend on the machine.
+    fakebin = f"{ROOT}/fakebin-drives"
+    shutil.rmtree(fakebin, ignore_errors=True)
+    os.makedirs(fakebin, exist_ok=True)
+    called = f"{ROOT}/udisksctl-calls"
+    disks = f"{ROOT}/fake-disks"
+    shutil.rmtree(disks, ignore_errors=True)
+    os.makedirs(f"{disks}/block", exist_ok=True)
+    os.makedirs(f"{disks}/dev", exist_ok=True)
+
+    # A whole disk is not a drive: it has no partition file.
+    os.makedirs(f"{disks}/block/sda", exist_ok=True)
+    # The parts of the disk are the drives.
+    for name, blocks in (("sda1", 4096), ("sda2", 8192)):
+        os.makedirs(f"{disks}/block/{name}", exist_ok=True)
+        with open(f"{disks}/block/{name}/partition", "w") as handle:
+            handle.write("1\n")
+        with open(f"{disks}/block/{name}/size", "w") as handle:
+            handle.write(f"{blocks}\n")
+        open(f"{disks}/dev/{name}", "w").close()
+    # The pretend disks are left out.
+    for name in ("loop0", "zram0"):
+        os.makedirs(f"{disks}/block/{name}", exist_ok=True)
+        with open(f"{disks}/block/{name}/partition", "w") as handle:
+            handle.write("1\n")
+
+    mounts = f"{disks}/mounts"
+    with open(mounts, "w") as handle:
+        handle.write("/dev/sda1 /media/user/FAKE-USB vfat rw 0 0\n")
+
+    with open(f"{fakebin}/udisksctl", "w") as handle:
+        # The fake is written with the shell alone: the PATH of the app has
+        # only this folder in it, so no other program can be reached.
+        handle.write(
+            "#!/bin/sh\n"
+            f'echo "$@" >> "{called}"\n'
+            f'mounts="{mounts}"\n'
+            'if [ "$1" = "mount" ]; then\n'
+            "  case \"$3\" in\n"
+            "    /dev/sda2) place=/media/user/FAKE-DATA ;;\n"
+            "    *) place=/media/user/FAKE-USB ;;\n"
+            "  esac\n"
+            '  echo "$3 $place vfat rw 0 0" >> "$mounts"\n'
+            '  echo "Mounted $3 at $place"\n'
+            "  exit 0\n"
+            "fi\n"
+            "# The line of the drive is taken away, with the shell alone.\n"
+            'keep=""\n'
+            'while IFS= read -r line; do\n'
+            "  case \"$line\" in\n"
+            '    "$3 "*) ;;\n'
+            '    *) keep="$keep$line\n" ;;\n'
+            "  esac\n"
+            'done < "$mounts"\n'
+            'printf "%s" "$keep" > "$mounts"\n'
+            'echo "Unmounted $3"\n'
+        )
+    os.chmod(f"{fakebin}/udisksctl", 0o755)
+    if os.path.exists(called):
+        os.remove(called)
+
+    base = tree("disk-test")
+    env = {"PATH": fakebin, "RFN_DEVICES_ROOT": disks}
+    app = App(base, env=env)
+    app.key(b"\x04")  # ctrl+d
+    time.sleep(1.5)
+    left, right, box = popup_box(app.screen(), "Drives")
+    record("the drives box opens", left is not None, app.text()[-400:])
+    record("the drives box says what to do", "mount" in box, box)
+    record("the status bar says drives", "DRIVES" in app.status(), app.status())
+
+    # The drives are the parts of the disks, not the disks themselves.
+    record("a partition is listed", "sda1" in box and "sda2" in box, box)
+    record("a whole disk is not listed as a drive",
+           "sda" not in box.replace("sda1", "").replace("sda2", ""), box)
+    record("the pretend disks are not listed",
+           "zram" not in box and "loop" not in box, box)
+    record("the size of the drive is shown", "2 MB" in box and "4 MB" in box, box)
+    record("the place of the mounted drive is shown",
+           "/media/user/FAKE-USB" in box, box)
+    record("a drive that is not mounted says so", "not mounted" in box, box)
+
+    # The second drive is mounted. The system is asked, and the answer of
+    # the system is what the box shows.
+    app.key(b"j")
+    time.sleep(0.5)
+    app.key(b"m")
+    time.sleep(2.0)
+    if os.path.exists(called):
+        with open(called) as handle:
+            what_was_called = handle.read()
+    else:
+        what_was_called = ""
+    record("the system was asked to mount a drive",
+           "mount -b /dev/sda2" in what_was_called, what_was_called)
+    left, right, box = popup_box(app.screen(), "Drives")
+    record("the drive is mounted now", "/media/user/FAKE-DATA" in box, box)
+
+    # And it is unmounted in the same way.
+    app.key(b"u")
+    time.sleep(2.0)
+    if os.path.exists(called):
+        with open(called) as handle:
+            what_was_called = handle.read()
+    else:
+        what_was_called = ""
+    record("the system was asked to unmount a drive",
+           "unmount -b /dev/sda2" in what_was_called, what_was_called)
+    left, right, box = popup_box(app.screen(), "Drives")
+    record("the drive is not mounted any more", "FAKE-DATA" not in box, box)
+
+    app.key(b"\x1b")
+    time.sleep(0.8)
+    left, right, box = popup_box(app.screen(), "Drives")
+    record("escape closes the drives box", left is None, app.text()[-300:])
+    app.close()
+
     print("\n" + "=" * 60)
     failed = [name for name, ok, _ in RESULTS if not ok]
     print(f"{len(RESULTS) - len(failed)}/{len(RESULTS)} checks passed")

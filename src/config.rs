@@ -260,6 +260,8 @@ pub struct KeyConfig {
     pub history_forward: Vec<String>,
     /// The key that makes a link to the file on the screen.
     pub symlink: Vec<String>,
+    /// The key that opens the list of drives.
+    pub drives: Vec<String>,
 }
 
 impl Default for UiConfig {
@@ -537,6 +539,7 @@ impl Default for KeyConfig {
             history_back: vec!["[".into()],
             history_forward: vec!["]".into()],
             symlink: vec!["z".into()],
+            drives: vec!["ctrl+d".into()],
         }
     }
 }
@@ -688,7 +691,8 @@ impl AppConfig {
             .set_default("keys.undo", vec!["u", "ctrl+z"])?
             .set_default("keys.history_back", vec!["["])?
             .set_default("keys.history_forward", vec!["]"])?
-            .set_default("keys.symlink", vec!["z"])?;
+            .set_default("keys.symlink", vec!["z"])?
+            .set_default("keys.drives", vec!["ctrl+d"])?;
 
         if let Some(config_dir) = config_dir() {
             let config_path = config_dir.join("rfn").join("config.toml");
