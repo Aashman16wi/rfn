@@ -165,6 +165,10 @@ pub fn render(
                     keys: keys(&key_config.undo),
                     description: "Take the last thing back",
                 },
+                Entry {
+                    keys: keys(&key_config.symlink),
+                    description: "Make a link to the file",
+                },
             ],
         ),
         section(

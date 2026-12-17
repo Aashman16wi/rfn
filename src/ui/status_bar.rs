@@ -255,6 +255,7 @@ fn mode_style(mode: AppMode, accent: Color) -> (&'static str, Color) {
         AppMode::GotoPath => ("GO TO", Color::Rgb(125, 207, 255)),
         AppMode::Chmod => ("CHMOD", Color::Rgb(224, 175, 104)),
         AppMode::ConfirmEmptyTrash => ("TRASH", Color::Rgb(247, 118, 142)),
+        AppMode::Symlink => ("LINK", Color::Rgb(125, 207, 255)),
     }
 }
 

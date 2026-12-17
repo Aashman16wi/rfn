@@ -17,6 +17,10 @@ Not published yet.
 - The folder history (`[` / `]`). Back and forward through the folders you
   were in, the way a browser works. The list holds a hundred folders and is
   kept across a restart. Changing to another tab is not part of the history.
+- A link to the file under the cursor (`z`). The name is asked for, the name
+  of the file is the start of the answer, and a link never replaces an
+  existing file. A link in the same folder points at the file by its name, so
+  it keeps working when the folder is moved.
 - Go to a path (`:`, `Ctrl+p`). A folder is opened, a file brings the folder
   that holds it with the file under the cursor. `~` is the home folder and a
   relative path is looked for in the folder on the screen. A path that is

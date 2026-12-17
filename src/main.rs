@@ -346,6 +346,7 @@ KEYBINDINGS:
         n               New file
         N / Shift+n     New directory
         r               Rename
+        z               Make a link to the file
         u / Ctrl+z      Take the last thing back
         d / Delete      Delete (trash by default)
         y               Copy (yank)

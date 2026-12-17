@@ -145,6 +145,8 @@ pub enum AppMode {
     Chmod,
     /// The whole trash is about to be deleted.
     ConfirmEmptyTrash,
+    /// The name of a link to the file on the screen is being typed.
+    Symlink,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

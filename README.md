@@ -54,10 +54,12 @@ the repository, or install the published version from crates.io with
 - Copying is careful: links stay links, two folders are merged instead of
   replaced, and a folder is never put inside itself.
 - Undo (`u` / `Ctrl+z`): the last fifty steps can be taken back — a rename,
-  a new file, a new folder, a copy, a move, a file that went to the trash.
-  rfn never throws away something that has been changed since.
+  a new file, a new folder, a copy, a move, a link, a file that went to the
+  trash. rfn never throws away something that has been changed since.
 - The folder history (`[` / `]`): back and forward through the folders you
   were in, kept across restarts.
+- Links (`z`): a link to the file under the cursor, made in a moment. It
+  never replaces an existing file, and it can be taken back.
 - Delete moves files to the system trash by default; trash browser (`T`) for
   restore, and `E` in the trash browser empties the whole trash (after asking
   how many items it holds).
@@ -340,6 +342,7 @@ sandboxed; only add programs you trust.
 | `Ctrl+u` / `Ctrl+d` | Page up / down |
 | `n` / `N` | New file / directory |
 | `r` | Rename |
+| `z` | Make a link to the file on the screen |
 | `u` / `Ctrl+z` | Take the last thing back (see below) |
 | `C` | Change the permissions of a file |
 | `e` | Unpack an archive into a new folder |
@@ -408,6 +411,17 @@ where the text was found are shown in the preview pane:
 | `Enter` | Open the file, with the preview starting at that line |
 | `Esc` | Close the list |
 
+### A link to a file
+
+`z` makes a link to the file under the cursor. It asks for the name first,
+and the name of the file is the start of the answer, so only the part that
+is different has to be typed. The link points at the file with the full
+path, unless the file is in the same folder — then the name of the file is
+enough, and the link still works when the folder is moved.
+
+A link never replaces an existing file, and a link can be taken back with
+`u`.
+
 ### The folder history
 
 `[` goes back to the folder you were in before, `]` goes forward again — the
@@ -431,6 +445,7 @@ there is always something to take back after a slip of the finger.
 | Made a new folder | The folder is removed again |
 | Copied a file | The copy is removed again |
 | Moved a file to another folder | It goes back to where it was |
+| Made a link | The link is removed again |
 
 Undo never throws away something you have changed. A copy that you have
 edited since it was made is kept, and rfn says so; a new file that has

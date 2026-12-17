@@ -245,6 +245,8 @@ pub struct App {
     goto_path_buffer: String,
     /// The permissions that are being typed.
     chmod_buffer: String,
+    /// The name of the link that is being made.
+    symlink_buffer: String,
 
     clipboard: ClipboardOp,
     clipboard_paths: Vec<PathBuf>,
@@ -399,6 +401,7 @@ impl App {
             new_name_buffer: String::new(),
             goto_path_buffer: String::new(),
             chmod_buffer: String::new(),
+            symlink_buffer: String::new(),
             clipboard: ClipboardOp::None,
             clipboard_paths: Vec::new(),
             undo_stack: Vec::new(),
@@ -1981,6 +1984,22 @@ impl App {
                     self.config.ui.active_colors(),
                 );
             }
+            AppMode::Symlink => {
+                // The prompt names the file the link points at, so the user
+                // knows what is being linked.
+                let label = self
+                    .selected_entry()
+                    .map(|entry| format!("Link to {}", entry.name))
+                    .unwrap_or_else(|| "Link".to_string());
+                crate::ui::prompt::render_input_labeled(
+                    frame,
+                    status_area,
+                    &label,
+                    ratatui::style::Color::Cyan,
+                    &self.symlink_buffer,
+                    self.config.ui.active_colors(),
+                );
+            }
             AppMode::FileInfo => {
                 if let Some(entry) = self.info_entry.as_ref() {
                     crate::ui::info::render(frame, area, entry, self.config.ui.active_colors());
@@ -2153,6 +2172,7 @@ impl App {
                     AppMode::BookmarkPicker => self.handle_bookmark_picker(key).await?,
                     AppMode::GotoPath => self.handle_goto_path(key).await?,
                     AppMode::Chmod => self.handle_chmod(key).await?,
+                    AppMode::Symlink => self.handle_symlink(key).await?,
                     AppMode::ConfirmEmptyTrash => self.handle_confirm_empty_trash(key).await?,
                 }
             }
@@ -2587,6 +2607,7 @@ impl App {
                 Action::Undo => self.handle_undo().await?,
                 Action::HistoryBack => self.history_back(),
                 Action::HistoryForward => self.history_forward(),
+                Action::Symlink => self.start_symlink(),
             }
         }
         Ok(())
@@ -3020,6 +3041,100 @@ impl App {
             expanded
         } else {
             self.current_path.join(expanded)
+        }
+    }
+
+    /// Ask for the name of a link to the file on the screen.
+    ///
+    /// The name of the file is the start of the answer, so the user only
+    /// has to change the part that is different.
+    fn start_symlink(&mut self) {
+        let Some(entry) = self.selected_entry().cloned() else {
+            self.notice = Some("There is no file on the screen".to_string());
+            return;
+        };
+        self.symlink_buffer = format!("{}-link", entry.name);
+        self.mode = AppMode::Symlink;
+    }
+
+    /// The prompt that asks for the name of a link.
+    async fn handle_symlink(&mut self, key: crossterm::event::KeyEvent) -> Result<()> {
+        use crossterm::event::KeyCode;
+
+        match key.code {
+            KeyCode::Esc => {
+                self.mode = AppMode::Normal;
+                self.symlink_buffer.clear();
+            }
+            KeyCode::Enter => {
+                let name = self.symlink_buffer.trim().to_string();
+                if name.is_empty() || name.contains('/') {
+                    self.notice = Some("That is not a valid name".to_string());
+                    return Ok(());
+                }
+                self.make_symlink(&name);
+            }
+            KeyCode::Backspace => {
+                self.symlink_buffer.pop();
+            }
+            KeyCode::Char(character) => {
+                self.symlink_buffer.push(character);
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// Make a link to the file on the screen.
+    ///
+    /// The link points at the file with the full path, unless the file is
+    /// in the same folder: then the name of the file is enough, and the
+    /// link still works when the folder is moved.
+    fn make_symlink(&mut self, name: &str) {
+        let Some(entry) = self.selected_entry().cloned() else {
+            self.mode = AppMode::Normal;
+            self.symlink_buffer.clear();
+            return;
+        };
+        let link = self.current_path.join(name);
+        if link == entry.path {
+            self.mode = AppMode::Normal;
+            self.symlink_buffer.clear();
+            self.notice = Some("A file cannot be a link to itself".to_string());
+            return;
+        }
+        // A link over an existing file would throw it away, so it is
+        // refused instead.
+        if link.exists() || std::fs::symlink_metadata(&link).is_ok() {
+            self.mode = AppMode::Normal;
+            self.symlink_buffer.clear();
+            self.notice = Some(format!("\"{name}\" already exists"));
+            return;
+        }
+
+        let target = if entry.path.parent() == Some(self.current_path.as_path()) {
+            PathBuf::from(&entry.name)
+        } else {
+            entry.path.clone()
+        };
+
+        match std::os::unix::fs::symlink(&target, &link) {
+            Ok(()) => {
+                self.mode = AppMode::Normal;
+                self.symlink_buffer.clear();
+                self.notice = Some(format!("\"{name}\" now points at {}", entry.name));
+                // The link can be taken back, so it is remembered.
+                self.push_undo(crate::undo::Entry {
+                    step: crate::undo::Step::Symlink {
+                        path: link,
+                        target: entry.path.clone(),
+                    },
+                });
+                self.refresh();
+            }
+            Err(error) => {
+                self.notice = Some(format!("Could not make the link: {error}"));
+            }
         }
     }
 

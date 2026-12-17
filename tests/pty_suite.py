@@ -1678,6 +1678,60 @@ pathlib.Path({png!r}).write_bytes(data)
            app.has("no folder before"), app.text()[-300:])
     app.close()
 
+    # ------------------------------------------------------------ a link
+    base = tree("symlink", files=[("target.txt", "hello")])
+    app = App(base)
+    app.key(b"z")
+    time.sleep(0.5)
+    record("the link prompt asks for a name", app.has("Link to"), app.text()[-300:])
+    record("the prompt names the file", app.has("target.txt"), app.text()[-300:])
+    app.key(b"\x7f" * 30)
+    app.key(b"shortcut.txt")
+    app.key(b"\r")
+    time.sleep(0.8)
+    link = f"{base}/shortcut.txt"
+    record("the link is made", os.path.islink(link), str(os.listdir(base)))
+    if os.path.islink(link):
+        record("the link points at the file",
+               os.readlink(link) == "target.txt", os.readlink(link))
+        with open(link) as handle:
+            record("the file can be read through the link",
+                   handle.read() == "hello")
+    app.close()
+
+    # A link never replaces an existing file.
+    base = tree("symlink-taken", files=[("target.txt", "hello"), ("there.txt", "x")])
+    app = App(base)
+    app.key(b"z")
+    time.sleep(0.5)
+    app.key(b"\x7f" * 30)
+    app.key(b"there.txt")
+    app.key(b"\r")
+    time.sleep(0.8)
+    record("a link over an existing file is refused",
+           not os.path.islink(f"{base}/there.txt"), str(os.listdir(base)))
+    record("the old file is still there",
+           os.path.exists(f"{base}/there.txt")
+           and not os.path.islink(f"{base}/there.txt"))
+    app.close()
+
+    # A link can be taken back.
+    base = tree("symlink-undo", files=[("target.txt", "hello")])
+    app = App(base)
+    app.key(b"z")
+    time.sleep(0.5)
+    app.key(b"\x7f" * 30)
+    app.key(b"shortcut.txt")
+    app.key(b"\r")
+    time.sleep(0.8)
+    record("the link is there", os.path.islink(f"{base}/shortcut.txt"))
+    app.key(b"u")
+    time.sleep(0.8)
+    record("the link is taken back", not os.path.exists(f"{base}/shortcut.txt"),
+           str(os.listdir(base)))
+    record("the file is still there", os.path.exists(f"{base}/target.txt"))
+    app.close()
+
     print("\n" + "=" * 60)
     failed = [name for name, ok, _ in RESULTS if not ok]
     print(f"{len(RESULTS) - len(failed)}/{len(RESULTS)} checks passed")

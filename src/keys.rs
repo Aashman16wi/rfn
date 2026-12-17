@@ -69,6 +69,8 @@ pub enum Action {
     HistoryBack,
     /// Go forward to the folder after this one.
     HistoryForward,
+    /// Make a link to the file on the screen.
+    Symlink,
 }
 
 pub struct KeyMapper {
@@ -139,6 +141,7 @@ impl KeyMapper {
         Self::add_keys(&mut map, &config.undo, Action::Undo);
         Self::add_keys(&mut map, &config.history_back, Action::HistoryBack);
         Self::add_keys(&mut map, &config.history_forward, Action::HistoryForward);
+        Self::add_keys(&mut map, &config.symlink, Action::Symlink);
 
         Self { map }
     }
@@ -204,6 +207,10 @@ mod tests {
     fn the_new_keys_are_bound() {
         let mapper = KeyMapper::new(&KeyConfig::default());
         let press = |code, mods| mapper.get_action(KeyEvent::new(code, mods));
+        assert_eq!(
+            press(KeyCode::Char('z'), KeyModifiers::empty()),
+            Some(Action::Symlink)
+        );
         assert_eq!(
             press(KeyCode::Char('u'), KeyModifiers::empty()),
             Some(Action::Undo)

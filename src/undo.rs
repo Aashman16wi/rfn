@@ -33,6 +33,8 @@ pub enum Step {
     NewFile { path: PathBuf },
     /// A new folder was made. It is removed again.
     NewFolder { path: PathBuf },
+    /// A link was made. The link is removed again.
+    Symlink { path: PathBuf, target: PathBuf },
 }
 
 /// A step of the undo stack.
@@ -186,6 +188,35 @@ pub async fn take_back(step: &Step) -> Result<String, String> {
                 .await
                 .map_err(|error| format!("Could not remove the folder: {error}"))?;
             Ok(format!("Removed the new folder \"{}\"", name_of(path)))
+        }
+
+        Step::Symlink { path, target } => {
+            if !there(path) {
+                return Err("The link is not there any more".to_string());
+            }
+            // The link must still point to the same place. A link that the
+            // user pointed somewhere else is kept.
+            let points_to = std::fs::read_link(path).ok();
+            let same = match points_to {
+                Some(point) => {
+                    // The link may point at the file with the full path or
+                    // with the name of the file, when it is in the same
+                    // folder.
+                    let beside = path
+                        .parent()
+                        .map(|folder| folder.join(&point) == *target)
+                        .unwrap_or(false);
+                    point == *target || beside
+                }
+                None => false,
+            };
+            if !same {
+                return Err("The link points somewhere else now, so it is not removed".to_string());
+            }
+            tokio::fs::remove_file(path)
+                .await
+                .map_err(|error| format!("Could not remove the link: {error}"))?;
+            Ok(format!("Removed the link \"{}\"", name_of(path)))
         }
     }
 }
@@ -411,6 +442,46 @@ mod tests {
         assert!(error.contains("in the way"));
         assert!(there(&from));
         assert!(there(&to));
+    }
+
+    #[tokio::test]
+    async fn a_link_is_removed_again_when_it_still_points_where_it_did() {
+        let folder = scratch("link");
+        let target = folder.join("target.txt");
+        std::fs::write(&target, b"x").expect("the file can be made");
+        let link = folder.join("link.txt");
+        std::os::unix::fs::symlink(&target, &link).expect("the link can be made");
+
+        let step = Step::Symlink {
+            path: link.clone(),
+            target: target.clone(),
+        };
+        take_back(&step).await.expect("the link is removed");
+        assert!(!there(&link));
+        assert!(there(&target));
+    }
+
+    #[tokio::test]
+    async fn a_link_that_points_somewhere_else_is_kept() {
+        let folder = scratch("link-changed");
+        let target = folder.join("target.txt");
+        let other = folder.join("other.txt");
+        std::fs::write(&target, b"x").expect("the file can be made");
+        std::fs::write(&other, b"x").expect("the file can be made");
+        let link = folder.join("link.txt");
+        std::os::unix::fs::symlink(&target, &link).expect("the link can be made");
+
+        let step = Step::Symlink {
+            path: link.clone(),
+            target: target.clone(),
+        };
+        // The user pointed the link somewhere else.
+        std::fs::remove_file(&link).expect("the link can be removed");
+        std::os::unix::fs::symlink(&other, &link).expect("the link can be made");
+
+        let error = take_back(&step).await.expect_err("the link is kept");
+        assert!(error.contains("points somewhere else"));
+        assert!(there(&link));
     }
 
     #[tokio::test]
