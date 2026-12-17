@@ -14,6 +14,7 @@ mod terminal;
 mod transfer;
 mod types;
 mod ui;
+mod undo;
 
 use crate::app::App;
 use crate::config::AppConfig;
@@ -30,8 +31,12 @@ use std::io;
 #[derive(Parser, Debug)]
 // rfn has its own help text, because it also lists the keys. The help of
 // clap is turned off, so the two do not fight over the same name.
-#[command(name = "rfn", version, about = "A minimal async terminal file manager",
-          disable_help_flag = true)]
+#[command(
+    name = "rfn",
+    version,
+    about = "A minimal async terminal file manager",
+    disable_help_flag = true
+)]
 struct Args {
     /// Path to start in (default: home directory, restoring saved tabs)
     path: Option<String>,
@@ -331,6 +336,7 @@ KEYBINDINGS:
         ~               Go to home
         Home            Go to top
         G / End         Go to bottom
+        [ / ]           Back / forward through the folders you were in
         Ctrl+u / Ctrl+d Page up / down
         Mouse wheel     Scroll the list or the preview
         Left click      Select
@@ -340,6 +346,7 @@ KEYBINDINGS:
         n               New file
         N / Shift+n     New directory
         r               Rename
+        u / Ctrl+z      Take the last thing back
         d / Delete      Delete (trash by default)
         y               Copy (yank)
         x               Cut

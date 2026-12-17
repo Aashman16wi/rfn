@@ -53,6 +53,11 @@ the repository, or install the published version from crates.io with
 - Copy, cut, paste (asks before overwriting), rename, create, delete.
 - Copying is careful: links stay links, two folders are merged instead of
   replaced, and a folder is never put inside itself.
+- Undo (`u` / `Ctrl+z`): the last fifty steps can be taken back — a rename,
+  a new file, a new folder, a copy, a move, a file that went to the trash.
+  rfn never throws away something that has been changed since.
+- The folder history (`[` / `]`): back and forward through the folders you
+  were in, kept across restarts.
 - Delete moves files to the system trash by default; trash browser (`T`) for
   restore, and `E` in the trash browser empties the whole trash (after asking
   how many items it holds).
@@ -330,10 +335,12 @@ sandboxed; only add programs you trust.
 | `H` / `Ctrl+h` | Go to parent |
 | `~` | Go to home |
 | `:` / `Ctrl+p` | Go to a path |
+| `[` / `]` | Back / forward through the folders you were in |
 | `Home` / `G` / `End` | Top / bottom |
 | `Ctrl+u` / `Ctrl+d` | Page up / down |
 | `n` / `N` | New file / directory |
 | `r` | Rename |
+| `u` / `Ctrl+z` | Take the last thing back (see below) |
 | `C` | Change the permissions of a file |
 | `e` | Unpack an archive into a new folder |
 | `d` / `Delete` | Delete (asks first; moves to trash by default) |
@@ -400,6 +407,36 @@ where the text was found are shown in the preview pane:
 | `j` / `k` | Move through the places that were found |
 | `Enter` | Open the file, with the preview starting at that line |
 | `Esc` | Close the list |
+
+### The folder history
+
+`[` goes back to the folder you were in before, `]` goes forward again — the
+same way a browser works. The list holds a hundred folders and is kept
+across a restart, so the folder you were in this morning is still there.
+
+Going back and then to a new folder drops the way forward, exactly like a
+browser does. Changing to another tab is not part of the history: the tabs
+are their own way of moving around.
+
+### Undo
+
+`u` (or `Ctrl+z`) takes the last thing back. The stack holds fifty steps, so
+there is always something to take back after a slip of the finger.
+
+| What you did | What undo does |
+|--------------|----------------|
+| Renamed a file | It gets its old name back |
+| Moved a file to the trash | It comes back out of the trash |
+| Made a new file | The file is removed again |
+| Made a new folder | The folder is removed again |
+| Copied a file | The copy is removed again |
+| Moved a file to another folder | It goes back to where it was |
+
+Undo never throws away something you have changed. A copy that you have
+edited since it was made is kept, and rfn says so; a new file that has
+something in it is kept too. A permanent delete in the trash browser cannot
+be taken back, and an overwrite cannot either: the old file is gone before
+rfn asks.
 
 ### Transfer queue
 
@@ -516,11 +553,6 @@ spacing and the order of the sections are left alone.
   it follows `.gitignore` like ripgrep does.
 - The mouse has no right click and no drag. A file is picked with one click
   and opened with two.
-- There is no undo yet: a copy, a rename or a delete cannot be taken back.
-  A delete that goes to the trash can be restored from the trash browser.
-- There is no list of the folders that were visited, so a folder that was
-  open a moment ago has to be typed again.
-- There is no way to make a link to a file.
 - The plugins can notify, change the folder, move the cursor, run a command
   and take a key. They cannot read the files of the folder or change the
   way the files are shown.

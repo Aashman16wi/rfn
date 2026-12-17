@@ -105,6 +105,14 @@ pub fn render(
                     description: "Go to a path",
                 },
                 Entry {
+                    keys: keys(&key_config.history_back),
+                    description: "Back to the folder before",
+                },
+                Entry {
+                    keys: keys(&key_config.history_forward),
+                    description: "Forward to the folder after",
+                },
+                Entry {
                     keys: "Ctrl+u / Ctrl+d".into(),
                     description: "Page up / down",
                 },
@@ -152,6 +160,10 @@ pub fn render(
                 Entry {
                     keys: keys(&key_config.extract),
                     description: "Unpack an archive",
+                },
+                Entry {
+                    keys: keys(&key_config.undo),
+                    description: "Take the last thing back",
                 },
             ],
         ),

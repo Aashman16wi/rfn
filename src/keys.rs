@@ -63,6 +63,12 @@ pub enum Action {
     ToggleDirsFirst,
     /// Show or hide the column with the parent folder.
     ToggleParent,
+    /// Take the last thing back.
+    Undo,
+    /// Go back to the folder before this one.
+    HistoryBack,
+    /// Go forward to the folder after this one.
+    HistoryForward,
 }
 
 pub struct KeyMapper {
@@ -130,6 +136,9 @@ impl KeyMapper {
         Self::add_keys(&mut map, &config.extract, Action::Extract);
         Self::add_keys(&mut map, &config.toggle_dirs_first, Action::ToggleDirsFirst);
         Self::add_keys(&mut map, &config.toggle_parent, Action::ToggleParent);
+        Self::add_keys(&mut map, &config.undo, Action::Undo);
+        Self::add_keys(&mut map, &config.history_back, Action::HistoryBack);
+        Self::add_keys(&mut map, &config.history_forward, Action::HistoryForward);
 
         Self { map }
     }
@@ -188,6 +197,28 @@ mod tests {
         assert_eq!(
             parse_key("ctrl+t"),
             Some((KeyCode::Char('t'), KeyModifiers::CONTROL))
+        );
+    }
+
+    #[test]
+    fn the_new_keys_are_bound() {
+        let mapper = KeyMapper::new(&KeyConfig::default());
+        let press = |code, mods| mapper.get_action(KeyEvent::new(code, mods));
+        assert_eq!(
+            press(KeyCode::Char('u'), KeyModifiers::empty()),
+            Some(Action::Undo)
+        );
+        assert_eq!(
+            press(KeyCode::Char('z'), KeyModifiers::CONTROL),
+            Some(Action::Undo)
+        );
+        assert_eq!(
+            press(KeyCode::Char('['), KeyModifiers::empty()),
+            Some(Action::HistoryBack)
+        );
+        assert_eq!(
+            press(KeyCode::Char(']'), KeyModifiers::empty()),
+            Some(Action::HistoryForward)
         );
     }
 }

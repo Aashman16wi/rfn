@@ -252,6 +252,12 @@ pub struct KeyConfig {
     pub toggle_dirs_first: Vec<String>,
     /// The key that shows or hides the column with the parent folder.
     pub toggle_parent: Vec<String>,
+    /// The key that takes the last thing back.
+    pub undo: Vec<String>,
+    /// The key that goes back to the folder before this one.
+    pub history_back: Vec<String>,
+    /// The key that goes forward to the folder after this one.
+    pub history_forward: Vec<String>,
 }
 
 impl Default for UiConfig {
@@ -525,6 +531,9 @@ impl Default for KeyConfig {
             extract: vec!["e".into()],
             toggle_dirs_first: vec!["D".into()],
             toggle_parent: vec!["ctrl+b".into()],
+            undo: vec!["u".into(), "ctrl+z".into()],
+            history_back: vec!["[".into()],
+            history_forward: vec!["]".into()],
         }
     }
 }
@@ -672,7 +681,10 @@ impl AppConfig {
             .set_default("keys.chmod", vec!["C"])?
             .set_default("keys.extract", vec!["e"])?
             .set_default("keys.toggle_dirs_first", vec!["D"])?
-            .set_default("keys.toggle_parent", vec!["ctrl+b"])?;
+            .set_default("keys.toggle_parent", vec!["ctrl+b"])?
+            .set_default("keys.undo", vec!["u", "ctrl+z"])?
+            .set_default("keys.history_back", vec!["["])?
+            .set_default("keys.history_forward", vec!["]"])?;
 
         if let Some(config_dir) = config_dir() {
             let config_path = config_dir.join("rfn").join("config.toml");

@@ -10,6 +10,13 @@ Not published yet.
 
 ### New
 
+- Undo (`u` / `Ctrl+z`). The last fifty steps can be taken back: a rename, a
+  new file, a new folder, a copy, a move, a link and a file that went to the
+  trash. A step that cannot be made safe refuses itself instead of throwing
+  away something that has been changed since, and it stays on the stack.
+- The folder history (`[` / `]`). Back and forward through the folders you
+  were in, the way a browser works. The list holds a hundred folders and is
+  kept across a restart. Changing to another tab is not part of the history.
 - Go to a path (`:`, `Ctrl+p`). A folder is opened, a file brings the folder
   that holds it with the file under the cursor. `~` is the home folder and a
   relative path is looked for in the folder on the screen. A path that is

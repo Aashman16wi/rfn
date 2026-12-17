@@ -8,6 +8,8 @@ pub struct SessionState {
     pub tabs: Vec<PathBuf>,
     pub active: usize,
     pub bookmarks: Vec<PathBuf>,
+    /// The folders the user was in, oldest first.
+    pub history: Vec<PathBuf>,
     /// The settings of the folders that the user changed.
     pub settings: HashMap<PathBuf, FolderSettings>,
 }
@@ -147,6 +149,7 @@ pub fn load(dirs_first_default: bool) -> Option<SessionState> {
     let text = std::fs::read_to_string(state_file()).ok()?;
     let mut tabs = Vec::new();
     let mut bookmarks = Vec::new();
+    let mut history = Vec::new();
     let mut settings = HashMap::new();
     let mut active = 0;
 
@@ -163,6 +166,11 @@ pub fn load(dirs_first_default: bool) -> Option<SessionState> {
             if path.is_dir() {
                 bookmarks.push(path);
             }
+        } else if let Some(value) = line.strip_prefix("history=") {
+            let path = decode_path(value);
+            if path.is_dir() {
+                history.push(path);
+            }
         } else if let Some((path, setting)) = read_settings(line, dirs_first_default) {
             // A folder that is not there any more is not kept, so the file
             // does not grow forever.
@@ -178,6 +186,7 @@ pub fn load(dirs_first_default: bool) -> Option<SessionState> {
         tabs,
         active,
         bookmarks,
+        history,
         settings,
     })
 }
@@ -221,6 +230,7 @@ pub fn save(
     tabs: &[&Path],
     active: usize,
     bookmarks: &[PathBuf],
+    history: &[PathBuf],
     settings: &HashMap<PathBuf, FolderSettings>,
 ) {
     let mut text = format!("active={active}\n");
@@ -241,6 +251,11 @@ pub fn save(
             text.push_str(bookmark);
             text.push('\n');
         }
+    }
+    for path in history {
+        text.push_str("history=");
+        text.push_str(&encode_path(path));
+        text.push('\n');
     }
     for (path, setting) in settings {
         text.push_str("setting=");

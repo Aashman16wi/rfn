@@ -25,11 +25,25 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio::time::interval;
 
+/// How many folders the history keeps.
+///
+/// The list is long enough for a whole working day and short enough that it
+/// does not fill the session file.
+const MAX_HISTORY: usize = 100;
+
 /// Progress messages sent from the background queue worker back to the UI.
 #[derive(Debug)]
 enum QueueEvent {
     /// The task id (not the index) and the outcome of the work.
-    Finished(u64, std::result::Result<(), String>),
+    Finished {
+        id: u64,
+        result: std::result::Result<(), String>,
+        /// What the copy looked like when it was made.
+        ///
+        /// It is only there for a copy that worked. The undo needs it to
+        /// know that the copy was not changed after it was made.
+        mark: Option<crate::undo::Mark>,
+    },
     /// How much of a task is done.
     Progress {
         id: u64,
@@ -168,6 +182,13 @@ pub struct App {
     tabs: Vec<TabState>,
     active_tab: usize,
     bookmarks: Vec<PathBuf>,
+    /// The folders the user was in, oldest first.
+    history: Vec<PathBuf>,
+    /// The place in the history the user is at.
+    ///
+    /// The folders after this place are the way forward. They are dropped
+    /// when the user goes to a new folder.
+    history_index: usize,
     trash_entries: Vec<FileEntry>,
     /// The real trash items, in the same order as `trash_entries`.
     trash_items: Vec<trash::TrashItem>,
@@ -227,6 +248,8 @@ pub struct App {
 
     clipboard: ClipboardOp,
     clipboard_paths: Vec<PathBuf>,
+    /// The things that can be taken back, newest last.
+    undo_stack: Vec<crate::undo::Entry>,
     queue: Vec<QueueItem>,
     /// Counter for the stable task ids.
     next_queue_id: u64,
@@ -342,6 +365,8 @@ impl App {
             tabs: Vec::new(),
             active_tab: 0,
             bookmarks: Vec::new(),
+            history: Vec::new(),
+            history_index: 0,
             trash_entries: Vec::new(),
             trash_items: Vec::new(),
             trash_list_state: ratatui::widgets::ListState::default(),
@@ -376,6 +401,7 @@ impl App {
             chmod_buffer: String::new(),
             clipboard: ClipboardOp::None,
             clipboard_paths: Vec::new(),
+            undo_stack: Vec::new(),
             queue: load_queue(),
             next_queue_id: 0,
             queue_state: ratatui::widgets::ListState::default(),
@@ -427,7 +453,24 @@ impl App {
         let mut saved = crate::state::load(dirs_first);
         if let Some(saved) = saved.as_mut() {
             app.folder_settings = std::mem::take(&mut saved.settings);
+            // The history is the list of the folders the user was in.
+            app.history = std::mem::take(&mut saved.history);
         }
+
+        // The folder that is open now is the place the user stands on. It
+        // is put in the history even when there is no session file yet,
+        // so `[` and `]` always have somewhere to go back to.
+        app.history_index = match app
+            .history
+            .iter()
+            .position(|path| path == &app.current_path)
+        {
+            Some(index) => index,
+            None => {
+                app.history.push(app.current_path.clone());
+                app.history.len() - 1
+            }
+        };
 
         // The first listing is asked for in the background. The window is
         // drawn right away and the files arrive a moment later, so a big
@@ -559,6 +602,7 @@ impl App {
             &paths,
             self.active_tab,
             &self.bookmarks,
+            &self.history,
             &self.folder_settings,
         );
         save_queue(&self.queue);
@@ -1443,11 +1487,7 @@ impl App {
                         self.current_path.join(path)
                     };
                     if path.is_dir() {
-                        self.clear_marks();
-                        self.current_path = path;
-                        self.search_query.clear();
-                        self.clear_listing();
-                        self.refresh();
+                        self.go_to_folder(path);
                     } else {
                         self.notice = Some(format!("Plugin: {} is not a folder", path.display()));
                     }
@@ -2221,11 +2261,7 @@ impl App {
             return;
         }
         let path = entry.path.clone();
-        self.clear_marks();
-        self.current_path = path;
-        self.search_query.clear();
-        self.clear_listing();
-        self.refresh();
+        self.go_to_folder(path);
     }
 
     /// Scroll with the wheel.
@@ -2548,6 +2584,9 @@ impl App {
                 Action::ToggleParent => {
                     self.config.ui.show_parent = !self.config.ui.show_parent;
                 }
+                Action::Undo => self.handle_undo().await?,
+                Action::HistoryBack => self.history_back(),
+                Action::HistoryForward => self.history_forward(),
             }
         }
         Ok(())
@@ -2925,11 +2964,7 @@ impl App {
                 if path.is_dir() {
                     self.goto_path_buffer.clear();
                     self.mode = AppMode::Normal;
-                    self.clear_marks();
-                    self.current_path = path;
-                    self.search_query.clear();
-                    self.clear_listing();
-                    self.refresh();
+                    self.go_to_folder(path);
                     return Ok(());
                 }
 
@@ -2944,12 +2979,8 @@ impl App {
                     if let Some(parent) = path.parent() {
                         self.goto_path_buffer.clear();
                         self.mode = AppMode::Normal;
-                        self.clear_marks();
-                        self.current_path = parent.to_path_buf();
-                        self.search_query.clear();
                         self.keep_selection = Some(name);
-                        self.clear_listing();
-                        self.refresh();
+                        self.go_to_folder(parent.to_path_buf());
                     }
                     return Ok(());
                 }
@@ -3104,11 +3135,7 @@ impl App {
         if let Some(entry) = self.selected_entry().cloned() {
             // Follow symlinks to directories when entering.
             if entry.path.is_dir() {
-                self.clear_marks();
-                self.current_path = entry.path;
-                self.search_query.clear();
-                self.clear_listing();
-                self.refresh();
+                self.go_to_folder(entry.path);
             } else if let Err(error) = self.open_file(&entry).await {
                 self.notice = Some(format!("Could not open file: {error}"));
             }
@@ -3240,24 +3267,87 @@ impl App {
 
     async fn go_parent(&mut self) -> Result<()> {
         if let Some(parent) = self.current_path.parent().map(Path::to_path_buf) {
-            self.clear_marks();
-            self.current_path = parent;
-            self.search_query.clear();
-            self.clear_listing();
-            self.refresh();
+            self.go_to_folder(parent);
         }
         Ok(())
     }
 
     async fn go_home(&mut self) -> Result<()> {
         if let Some(home) = dirs::home_dir() {
-            self.clear_marks();
-            self.current_path = home;
-            self.search_query.clear();
-            self.clear_listing();
-            self.refresh();
+            self.go_to_folder(home);
         }
         Ok(())
+    }
+
+    /// Open another folder.
+    ///
+    /// The folder is written down in the history, so `[` and `]` can walk
+    /// through the folders the user was in.
+    fn go_to_folder(&mut self, path: PathBuf) {
+        self.clear_marks();
+        self.current_path = path;
+        self.search_query.clear();
+        self.clear_listing();
+        self.remember_folder();
+        self.refresh();
+    }
+
+    /// Write the folder that is open now into the history.
+    ///
+    /// The same folder twice in a row is not written down twice, and the way
+    /// forward is dropped when the user goes to a new folder.
+    fn remember_folder(&mut self) {
+        // The folder is already the last one and the user is standing at
+        // the end of the list: there is nothing to write down.
+        if self.history_index + 1 == self.history.len()
+            && self.history.last() == Some(&self.current_path)
+        {
+            return;
+        }
+        // The user went back and then to a folder of their own: the way
+        // forward is gone, exactly like in a browser.
+        self.history.truncate(self.history_index + 1);
+        self.history.push(self.current_path.clone());
+        self.history_index = self.history.len() - 1;
+        // The list does not grow forever.
+        while self.history.len() > MAX_HISTORY {
+            self.history.remove(0);
+            self.history_index -= 1;
+        }
+    }
+
+    /// Go back to the folder before this one.
+    fn history_back(&mut self) {
+        if self.history_index == 0 {
+            self.notice = Some("There is no folder before this one".to_string());
+            return;
+        }
+        self.history_index -= 1;
+        let path = self.history[self.history_index].clone();
+        self.open_history_folder(path);
+    }
+
+    /// Go forward to the folder after this one.
+    fn history_forward(&mut self) {
+        if self.history_index + 1 >= self.history.len() {
+            self.notice = Some("There is no folder after this one".to_string());
+            return;
+        }
+        self.history_index += 1;
+        let path = self.history[self.history_index].clone();
+        self.open_history_folder(path);
+    }
+
+    /// Open a folder from the history.
+    ///
+    /// The folder is not written into the history again: the user is already
+    /// standing on that place of the list.
+    fn open_history_folder(&mut self, path: PathBuf) {
+        self.clear_marks();
+        self.current_path = path;
+        self.search_query.clear();
+        self.clear_listing();
+        self.refresh();
     }
 
     fn start_rename(&mut self) {
@@ -3285,6 +3375,13 @@ impl App {
                 self.notice = Some(format!("Rename failed: {error}"));
                 return Ok(());
             }
+            // The rename can be taken back, so it is remembered.
+            self.push_undo(crate::undo::Entry {
+                step: crate::undo::Step::Rename {
+                    from: entry.path.clone(),
+                    to: new_path,
+                },
+            });
             self.refresh();
         }
         Ok(())
@@ -3309,6 +3406,11 @@ impl App {
                 return Ok(());
             }
         }
+        // The new file is empty, so it can be taken back as long as nobody
+        // has put something into it.
+        self.push_undo(crate::undo::Entry {
+            step: crate::undo::Step::NewFile { path: path.clone() },
+        });
         self.refresh();
         Ok(())
     }
@@ -3319,6 +3421,10 @@ impl App {
             self.notice = Some(format!("Could not create directory: {error}"));
             return Ok(());
         }
+        // The new folder can be taken back as long as it is still empty.
+        self.push_undo(crate::undo::Entry {
+            step: crate::undo::Step::NewFolder { path: path.clone() },
+        });
         self.refresh();
         Ok(())
     }
@@ -3477,7 +3583,14 @@ impl App {
                     }
                 };
                 let result = execute_queue_item(&item, &mut report).await;
-                let _ = tx.send(QueueEvent::Finished(id, result));
+                // What the copy looks like is written down here, in the
+                // worker, so a big tree does not freeze the screen. The undo
+                // needs it to know that the copy was not changed later.
+                let mark = match (&result, item.op.as_str()) {
+                    (Ok(()), "copy") => Some(crate::undo::Mark::of(&item.dst)),
+                    _ => None,
+                };
+                let _ = tx.send(QueueEvent::Finished { id, result, mark });
             }
             let _ = tx.send(QueueEvent::AllDone);
         });
@@ -3485,20 +3598,38 @@ impl App {
 
     async fn handle_queue_event(&mut self, event: QueueEvent) -> Result<()> {
         match event {
-            QueueEvent::Finished(id, result) => {
+            QueueEvent::Finished { id, result, mark } => {
                 // Look the task up by id: the list may have been reordered or
                 // shortened while the worker was busy.
+                let mut finished: Option<(String, PathBuf, PathBuf)> = None;
                 if let Some(item) = self.queue.iter_mut().find(|item| item.id == id) {
                     match result {
                         Ok(()) => {
                             item.status = QueueStatus::Done;
                             item.error = None;
                             item.bytes_done = item.bytes_total;
+                            finished = Some((item.op.clone(), item.src.clone(), item.dst.clone()));
                         }
                         Err(error) => {
                             item.status = QueueStatus::Failed;
                             item.error = Some(error);
                         }
+                    }
+                }
+
+                // A copy or a move can be taken back, so it goes on the
+                // undo stack now that the work is really done. A task that
+                // never ran is never remembered.
+                if let Some((op, src, dst)) = finished {
+                    if op == "copy" {
+                        let mark = mark.unwrap_or_else(|| crate::undo::Mark::of(&dst));
+                        self.push_undo(crate::undo::Entry {
+                            step: crate::undo::Step::Copied { dst, mark },
+                        });
+                    } else if op == "move" {
+                        self.push_undo(crate::undo::Entry {
+                            step: crate::undo::Step::Moved { from: src, to: dst },
+                        });
                     }
                 }
             }
@@ -3749,11 +3880,7 @@ impl App {
                             self.mode = AppMode::Normal;
                             self.trash_entries.clear();
                             self.trash_items.clear();
-                            self.clear_marks();
-                            self.current_path = parent.to_path_buf();
-                            self.search_query.clear();
-                            self.clear_listing();
-                            self.refresh();
+                            self.go_to_folder(parent.to_path_buf());
                             return Ok(());
                         }
                         _ => {
@@ -4240,11 +4367,7 @@ impl App {
                     && let Some(path) = self.bookmarks.get(index).cloned()
                 {
                     self.mode = AppMode::Normal;
-                    self.clear_marks();
-                    self.current_path = path;
-                    self.search_query.clear();
-                    self.clear_listing();
-                    self.refresh();
+                    self.go_to_folder(path);
                     return Ok(());
                 }
                 self.mode = AppMode::Normal;
@@ -4322,6 +4445,17 @@ impl App {
         // Every failure is remembered with its name and its reason, so
         // the user knows which file could not be deleted and why.
         let mut failures: Vec<String> = Vec::new();
+        // The items that were in the trash before the delete. The new ones
+        // are the files that were just sent to the trash, and they can be
+        // put back.
+        let before: HashSet<std::ffi::OsString> = if self.config.behavior.use_trash {
+            trash::os_limited::list()
+                .map(|items| items.into_iter().map(|item| item.id).collect())
+                .unwrap_or_default()
+        } else {
+            HashSet::new()
+        };
+
         for path in &paths {
             let result = if self.config.behavior.use_trash {
                 trash::delete(path).map_err(anyhow::Error::from)
@@ -4336,6 +4470,22 @@ impl App {
             };
             if let Err(error) = result {
                 failures.push(format!("{}: {error}", path.display()));
+            }
+        }
+
+        // What went to the trash can be put back, so it goes on the undo
+        // stack. What was deleted for good cannot.
+        if self.config.behavior.use_trash
+            && let Ok(items) = trash::os_limited::list()
+        {
+            for item in items {
+                let is_new = !before.contains(&item.id);
+                let is_ours = paths.iter().any(|path| item.original_path() == *path);
+                if is_new && is_ours {
+                    self.push_undo(crate::undo::Entry {
+                        step: crate::undo::Step::Trashed { item },
+                    });
+                }
             }
         }
 
@@ -4366,6 +4516,41 @@ impl App {
 
         self.clear_marks();
         self.refresh();
+        Ok(())
+    }
+
+    /// Put a step on the undo stack.
+    ///
+    /// The stack has a limit, so it cannot grow forever. The oldest step is
+    /// dropped when it is full.
+    fn push_undo(&mut self, entry: crate::undo::Entry) {
+        self.undo_stack.push(entry);
+        while self.undo_stack.len() > crate::undo::MAX_STEPS {
+            self.undo_stack.remove(0);
+        }
+    }
+
+    /// Take the last thing back.
+    ///
+    /// A step that cannot be made safe is put back on the stack, so the user
+    /// can try again after fixing what is in the way.
+    async fn handle_undo(&mut self) -> Result<()> {
+        let Some(entry) = self.undo_stack.pop() else {
+            self.notice = Some("Nothing to undo".to_string());
+            return Ok(());
+        };
+
+        match crate::undo::take_back(&entry.step).await {
+            Ok(message) => {
+                self.notice = Some(message);
+                self.clear_marks();
+                self.refresh();
+            }
+            Err(reason) => {
+                self.undo_stack.push(entry);
+                self.notice = Some(reason);
+            }
+        }
         Ok(())
     }
 }

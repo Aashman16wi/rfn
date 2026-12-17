@@ -170,6 +170,15 @@ class App:
         """The middle column (current directory) as plain text."""
         return "\n".join(self.screen().display[1:ROWS - 2])
 
+    def files(self):
+        """The list of the files of the folder, without the other columns.
+
+        The preview column shows the contents of the folder that is picked,
+        so a name can be on the screen even when the folder was left. The
+        checks about the files of the folder look only at this column.
+        """
+        return column_text(self.screen(), 1)
+
     def has(self, needle):
         return needle.lower() in self.text().lower()
 
@@ -225,6 +234,20 @@ def tree(name, files=(), dirs=()):
         with open(path, "w") as handle:
             handle.write(content)
     return base
+
+
+def wait_for(path, limit=15.0):
+    """Wait until the path is there.
+
+    A copy runs in the background, so the test has to wait for it instead
+    of hoping that it is finished after a fixed time.
+    """
+    end = time.time() + limit
+    while time.time() < end:
+        if os.path.exists(path):
+            return True
+        time.sleep(0.2)
+    return os.path.exists(path)
 
 
 def safe_config(root):
@@ -1469,6 +1492,190 @@ pathlib.Path({png!r}).write_bytes(data)
     app.key(b"j")
     time.sleep(0.8)
     record("survives a sound file", app.alive())
+    app.close()
+
+    # ---------------------------------------------------------------- undo
+    # A rename can be taken back.
+    base = tree("undo-rename", files=[("before.txt", "x")])
+    app = App(base)
+    app.key(b"r")
+    time.sleep(0.3)
+    app.key(b"\x7f" * 10)
+    app.key(b"after.txt")
+    app.key(b"\r")
+    time.sleep(0.8)
+    record("the file is renamed", os.path.exists(f"{base}/after.txt"), str(os.listdir(base)))
+    app.key(b"u")
+    time.sleep(0.8)
+    record("the rename is taken back", os.path.exists(f"{base}/before.txt"), str(os.listdir(base)))
+    record("the new name is gone", not os.path.exists(f"{base}/after.txt"))
+    record("the notice says what was undone", app.has("back"), app.status())
+    app.close()
+
+    # A new file can be taken back.
+    base = tree("undo-new-file")
+    app = App(base)
+    app.key(b"n")
+    time.sleep(0.3)
+    app.key(b"made.txt")
+    app.key(b"\r")
+    time.sleep(0.6)
+    record("the new file is there", os.path.exists(f"{base}/made.txt"))
+    app.key(b"u")
+    time.sleep(0.6)
+    record("the new file is taken back", not os.path.exists(f"{base}/made.txt"))
+    app.close()
+
+    # A new folder can be taken back.
+    base = tree("undo-new-dir")
+    app = App(base)
+    app.key(b"N")
+    time.sleep(0.3)
+    app.key(b"madedir")
+    app.key(b"\r")
+    time.sleep(0.6)
+    record("the new folder is there", os.path.isdir(f"{base}/madedir"))
+    app.key(b"u")
+    time.sleep(0.6)
+    record("the new folder is taken back", not os.path.isdir(f"{base}/madedir"))
+    app.close()
+
+    # A file that went to the trash comes back.
+    base = tree("undo-trash", files=[("gone.txt", "bye")])
+    app = App(base)
+    app.key(b"d")
+    time.sleep(0.4)
+    app.key(b"y")
+    time.sleep(1.2)
+    record("the file is in the trash", not os.path.exists(f"{base}/gone.txt"))
+    app.key(b"u")
+    time.sleep(1.5)
+    record("the file comes back from the trash", os.path.exists(f"{base}/gone.txt"),
+           str(os.listdir(base)))
+    app.close()
+
+    # A copy can be taken back.
+    base = tree("undo-copy", files=[("src/one.txt", "one"), ("dst/keep.txt", "keep")],
+                dirs=["src", "dst"])
+    app = App(f"{base}/src")
+    app.key(b"y")
+    time.sleep(0.3)
+    app.key(b"h")
+    time.sleep(0.6)
+    app.key(b"l")
+    time.sleep(0.7)
+    app.key(b"p")
+    time.sleep(1.0)
+    record("the copy is there", wait_for(f"{base}/dst/one.txt"),
+           f"dst={os.listdir(base + '/dst')}")
+    app.key(b"u")
+    time.sleep(1.2)
+    record("the copy is taken back", not os.path.exists(f"{base}/dst/one.txt"),
+           f"dst={os.listdir(base + '/dst')}")
+    record("the source is still there", os.path.exists(f"{base}/src/one.txt"))
+    app.close()
+
+    # A move can be taken back.
+    base = tree("undo-move", files=[("src/one.txt", "one"), ("dst/keep.txt", "keep")],
+                dirs=["src", "dst"])
+    app = App(f"{base}/src")
+    app.key(b"x")
+    time.sleep(0.3)
+    app.key(b"h")
+    time.sleep(0.6)
+    app.key(b"l")
+    time.sleep(0.7)
+    app.key(b"p")
+    time.sleep(1.0)
+    record("the file is moved", wait_for(f"{base}/dst/one.txt")
+           and not os.path.exists(f"{base}/src/one.txt"),
+           f"src={os.listdir(base + '/src')} dst={os.listdir(base + '/dst')}")
+    app.key(b"u")
+    time.sleep(1.2)
+    record("the move is taken back", os.path.exists(f"{base}/src/one.txt")
+           and not os.path.exists(f"{base}/dst/one.txt"),
+           f"src={os.listdir(base + '/src')} dst={os.listdir(base + '/dst')}")
+    app.close()
+
+    # A copy that the user changed is not thrown away.
+    base = tree("undo-copy-changed", files=[("src/one.txt", "one"), ("dst/keep.txt", "keep")],
+                dirs=["src", "dst"])
+    app = App(f"{base}/src")
+    app.key(b"y")
+    time.sleep(0.3)
+    app.key(b"h")
+    time.sleep(0.6)
+    app.key(b"l")
+    time.sleep(0.7)
+    app.key(b"p")
+    time.sleep(1.0)
+    wait_for(f"{base}/dst/one.txt")
+    with open(f"{base}/dst/one.txt", "w") as handle:
+        handle.write("the user changed this")
+    app.key(b"u")
+    time.sleep(1.2)
+    record("a copy that was changed is kept", os.path.exists(f"{base}/dst/one.txt"))
+    record("the notice says why it was kept", app.has("changed"), app.status())
+    app.close()
+
+    # There is nothing to undo when the stack is empty.
+    base = tree("undo-empty")
+    app = App(base)
+    app.key(b"u")
+    time.sleep(0.6)
+    record("there is nothing to undo", app.has("nothing to undo"), app.status())
+    app.key(b"\x1a")  # ctrl+z does the same
+    time.sleep(0.6)
+    record("ctrl+z does the same", app.has("nothing to undo"), app.status())
+    app.close()
+
+    # ------------------------------------------------------- the folder history
+    # The state is shared by the whole suite, so the history of the other
+    # tests is thrown away before this one.
+    session = os.path.join(STATE, "rfn", "session")
+    if os.path.exists(session):
+        os.remove(session)
+
+    base = tree("history", files=[("one/two/three/deep.txt", "x")],
+                dirs=["one", "one/two", "one/two/three"])
+    app = App(f"{base}/one")
+    time.sleep(1.0)
+    record("the app is in the first folder", "two" in app.files(), app.files())
+    app.key(b"l")
+    time.sleep(0.8)
+    app.key(b"l")
+    time.sleep(0.8)
+    record("the app is in the deep folder", "deep.txt" in app.files(), app.files())
+
+    app.key(b"[")
+    time.sleep(0.8)
+    record("the history goes back", "three" in app.files(), app.files())
+    record("the deep folder is left", "deep.txt" not in app.files(), app.files())
+
+    app.key(b"]")
+    time.sleep(0.8)
+    record("the history goes forward", "deep.txt" in app.files(), app.files())
+    record("the folder before is left", "three" not in app.files(), app.files())
+
+    app.key(b"[")
+    time.sleep(0.8)
+    app.key(b"[")
+    time.sleep(0.8)
+    record("the history goes back twice", "two" in app.files(), app.files())
+    record("the deep folder is left again", "deep.txt" not in app.files(), app.files())
+    app.close()
+
+    # There is nothing before the first folder. This app gets a state of
+    # its own, so it does not inherit the folders of the test above.
+    base = tree("history-empty")
+    empty_state = f"{ROOT}/state-empty"
+    shutil.rmtree(empty_state, ignore_errors=True)
+    os.makedirs(empty_state, exist_ok=True)
+    app = App(base, env={"XDG_STATE_HOME": empty_state})
+    app.key(b"[")
+    time.sleep(0.8)
+    record("there is no folder before this one",
+           app.has("no folder before"), app.text()[-300:])
     app.close()
 
     print("\n" + "=" * 60)
