@@ -5,10 +5,10 @@ previews for as many file types as I could wire up.
 
 ![rfn demo](rfn.gif)
 
-This is a personal project and a work in progress. The releases page has no
-binaries yet: build it with Cargo (below), take the newest code straight from
-the repository, or install the published version from crates.io with
-`cargo install rfn`.
+This is a personal project and a work in progress. The releases page has the
+programs for Linux and macOS: build it with Cargo (below), take the newest
+code straight from the repository, or install the published version from
+crates.io with `cargo install rfn`.
 
 ```text
  rfn  ~ › projects › rfn                                                        12 items
@@ -151,18 +151,16 @@ To put it on your PATH manually:
 install -Dm755 target/release/rfn ~/.local/bin/rfn
 ```
 
-For a minimal build without preview features, use `cargo build --release --no-default-features`.
-
-The version on crates.io is 0.1.0 and was published without the preview
-features, so `cargo install rfn` gives a smaller program. Building from the
-repository gives the full one.
+The version on crates.io is 0.2.0 and has the preview features, so
+`cargo install rfn` gives the full program. For a minimal build without
+preview features, use `cargo build --release --no-default-features`.
 
 Run `rfn /some/path` to start elsewhere. With no argument it opens your home
 directory.
 
 ## Updating
 
-The program in the repository is newer than the one on crates.io.
+The program in the repository can be newer than the one on crates.io.
 
 - The newest code, straight from the repository:
 
@@ -194,6 +192,21 @@ scripts/release.sh --push
 The tag has to say the same version as `Cargo.toml`, and the checks have to
 be green before anything is built. `scripts/release.sh --dry-run` shows
 everything the script would do without tagging anything.
+
+### The AUR
+
+The AUR package takes its source from crates.io, so a new version is a new
+version on crates.io first. After the version is on crates.io, the package
+is updated with one command:
+
+```bash
+scripts/aur-update.sh 0.2.0
+```
+
+The script writes the version and the checksum of the new file into the
+`PKGBUILD`, makes the `.SRCINFO` file that the AUR reads, and says what is
+left to do. The AUR repository is at
+[aur.archlinux.org/rfn](https://aur.archlinux.org/packages/rfn).
 
 ### The terminal and the shell
 

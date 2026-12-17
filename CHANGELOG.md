@@ -6,7 +6,7 @@ same version.
 
 ## 0.2.0
 
-Not published yet.
+Published on crates.io on 2026-12-17.
 
 ### New
 
