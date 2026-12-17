@@ -13,6 +13,11 @@ name: Publish to crates.io
 #
 # Without the secret this workflow fails, and nothing is published to
 # crates.io. The release page still gets its programs.
+#
+# A version can only be put on crates.io once. When the version is already
+# there — because it was published from the machine of the author — this
+# workflow says so and stops. It does not fail, and it does not publish a
+# second time.
 
 on:
   release:
@@ -31,7 +36,32 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.100.1
 
+      - name: Look at the version that is going to be published
+        id: version
+        run: |
+          VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          echo "the version is $VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Look whether the version is already on crates.io
+        id: check
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          # The answer is a small piece of text with the version in it. The
+          # code of the answer says whether the version is there.
+          CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+            -A "rfn-release (github action)" \
+            "https://crates.io/api/v1/crates/rfn/$VERSION")
+          echo "crates.io says $CODE"
+          if [ "$CODE" = "200" ]; then
+            echo "already=true" >> "$GITHUB_OUTPUT"
+            echo "rfn $VERSION is already on crates.io. Nothing to publish."
+          else
+            echo "already=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Publish
+        if: steps.check.outputs.already != 'true'
         run: cargo publish --locked
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
