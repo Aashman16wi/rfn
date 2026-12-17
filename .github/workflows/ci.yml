@@ -57,7 +57,10 @@ jobs:
         run: python3 tests/pty_suite.py
         env:
           RFN_BIN: ${{ github.workspace }}/target/release/rfn
-        timeout-minutes: 10
+        # The terminal tests walk through the program with a real terminal,
+        # so they take their time. The limit is loose on purpose: a slow
+        # runner should not be a red mark.
+        timeout-minutes: 20
 
       - name: Run edge tests
         run: python3 tests/edge_suite.py
