@@ -109,7 +109,11 @@ jobs:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             artifact: rfn-x86_64-unknown-linux-gnu
-          - os: macos-latest
+          # The Intel program is built on an Intel machine. The newest macOS
+          # machines of GitHub are Apple ones, and the OpenSSL that Homebrew
+          # puts there is for Apple only. The linker then throws the library
+          # away and the program has no OpenSSL in it.
+          - os: macos-15-intel
             target: x86_64-apple-darwin
             artifact: rfn-x86_64-apple-darwin
           - os: macos-latest
