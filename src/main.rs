@@ -28,7 +28,10 @@ use ratatui::backend::CrosstermBackend;
 use std::io;
 
 #[derive(Parser, Debug)]
-#[command(name = "rfn", version, about = "A minimal async terminal file manager")]
+// rfn has its own help text, because it also lists the keys. The help of
+// clap is turned off, so the two do not fight over the same name.
+#[command(name = "rfn", version, about = "A minimal async terminal file manager",
+          disable_help_flag = true)]
 struct Args {
     /// Path to start in (default: home directory, restoring saved tabs)
     path: Option<String>,
