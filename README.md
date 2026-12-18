@@ -205,8 +205,9 @@ scripts/aur-update.sh 0.2.0
 
 The script writes the version and the checksum of the new file into the
 `PKGBUILD`, makes the `.SRCINFO` file that the AUR reads, and says what is
-left to do. The AUR repository is at
-[aur.archlinux.org/rfn](https://aur.archlinux.org/packages/rfn).
+left to do. The package goes to the AUR repository `aur.archlinux.org/rfn.git`,
+and an AUR helper such as `yay` installs it with `yay -S rfn` once it is
+there.
 
 ### The terminal and the shell
 
