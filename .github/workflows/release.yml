@@ -26,7 +26,11 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libssl-dev pkg-config
+          # These are the libraries that rfn is built against. The pictures
+          # of PDF and SVG files are made by other programs (poppler-utils
+          # and librsvg) that rfn calls while it runs, so they are not
+          # needed to build it.
+          sudo apt-get install -y -qq libssl-dev pkg-config libbz2-dev liblzma-dev zlib1g-dev
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.100.1
@@ -144,7 +148,11 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libssl-dev pkg-config
+          # These are the libraries that rfn is built against. The pictures
+          # of PDF and SVG files are made by other programs (poppler-utils
+          # and librsvg) that rfn calls while it runs, so they are not
+          # needed to build it.
+          sudo apt-get install -y -qq libssl-dev pkg-config libbz2-dev liblzma-dev zlib1g-dev
 
       - name: Install system dependencies (macOS)
         if: runner.os == 'macOS'
