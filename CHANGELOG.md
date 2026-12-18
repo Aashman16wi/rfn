@@ -6,7 +6,8 @@ same version.
 
 ## 0.2.0
 
-Published on crates.io on 2026-12-17.
+Published on crates.io on 2026-12-17. The programs for Linux and macOS are
+on the releases page.
 
 ### New
 

@@ -6,9 +6,9 @@ previews for as many file types as I could wire up.
 ![rfn demo](rfn.gif)
 
 This is a personal project and a work in progress. The releases page has the
-programs for Linux and macOS: build it with Cargo (below), take the newest
-code straight from the repository, or install the published version from
-crates.io with `cargo install rfn`.
+programs for Linux and macOS: take one from there, build it with Cargo
+(below), take the newest code straight from the repository, or install the
+published version from crates.io with `cargo install rfn`.
 
 ```text
  rfn  ~ › projects › rfn                                                        12 items
@@ -123,7 +123,26 @@ Image previews use the Kitty, iTerm2 or Sixel protocol, depending on
 half-block images. If the preview looks wrong, set `image_backend` explicitly
 in the config.
 
+## Install
+
+The releases page has a program for every system that is built:
+
+| System | File |
+|--------|------|
+| Linux (x86-64) | [rfn-x86_64-unknown-linux-gnu.tar.gz](https://github.com/Aashman16wi/rfn/releases/latest/download/rfn-x86_64-unknown-linux-gnu.tar.gz) |
+| macOS (Intel) | [rfn-x86_64-apple-darwin.tar.gz](https://github.com/Aashman16wi/rfn/releases/latest/download/rfn-x86_64-apple-darwin.tar.gz) |
+| macOS (Apple silicon) | [rfn-aarch64-apple-darwin.tar.gz](https://github.com/Aashman16wi/rfn/releases/latest/download/rfn-aarch64-apple-darwin.tar.gz) |
+
+Take the program out of the archive and put it on your PATH:
+
+```bash
+tar -xzf rfn-x86_64-unknown-linux-gnu.tar.gz
+install -Dm755 rfn-x86_64-unknown-linux-gnu/rfn ~/.local/bin/rfn
+```
+
 ## Build and run
+
+Build it yourself when you want the newest code:
 
 ```bash
 git clone https://github.com/Aashman16wi/rfn
