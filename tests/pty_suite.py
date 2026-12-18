@@ -155,6 +155,14 @@ class App:
         os.write(self.fd, data)
         self.drain_until_quiet(quiet=wait)
 
+    def press_now(self, data):
+        """Send keys without waiting for the program to show them.
+
+        Two keys sent like this arrive one after the other, so the program
+        reads the second one while the first one is still being worked on.
+        """
+        os.write(self.fd, data)
+
     def screen(self):
         screen = pyte.Screen(COLS, ROWS)
         pyte.Stream(screen).feed(self.buffer.decode("utf-8", "replace"))
@@ -165,6 +173,14 @@ class App:
 
     def status(self):
         return self.screen().display[ROWS - 1].rstrip()
+
+    def notice(self):
+        """The message above the status bar, if there is one.
+
+        The notice says why something did not happen, so it is the piece that
+        tells "nothing to undo" apart from "the copy was changed".
+        """
+        return self.screen().display[ROWS - 2].strip()
 
     def pane(self):
         """The middle column (current directory) as plain text."""
@@ -1571,8 +1587,32 @@ pathlib.Path({png!r}).write_bytes(data)
     app.key(b"u")
     time.sleep(1.2)
     record("the copy is taken back", not os.path.exists(f"{base}/dst/one.txt"),
-           f"dst={os.listdir(base + '/dst')}")
+           f"dst={os.listdir(base + '/dst')} notice={app.notice()!r}")
     record("the source is still there", os.path.exists(f"{base}/src/one.txt"))
+    app.close()
+
+    # An undo that comes while the copy is still running waits for the copy
+    # and takes it back. The copy of a folder with many files takes long
+    # enough for the undo to come before the copy is on the stack.
+    base = tree("undo-copy-running", dirs=["src/big", "dst"])
+    for number in range(100):
+        with open(f"{base}/src/big/file{number:03}.txt", "w") as handle:
+            handle.write("x" * 100000)
+    app = App(f"{base}/src")
+    app.key(b"y")
+    time.sleep(0.3)
+    app.key(b"h")
+    time.sleep(0.6)
+    app.key(b"l")
+    time.sleep(0.7)
+    # Paste and undo, one after the other, without waiting in between.
+    app.press_now(b"p")
+    app.press_now(b"u")
+    time.sleep(5.0)
+    app.drain(1.0)
+    record("a copy that is still running is taken back",
+           not os.path.exists(f"{base}/dst/big"),
+           f"dst={os.listdir(base + '/dst')} notice={app.notice()!r}")
     app.close()
 
     # A move can be taken back.

@@ -255,6 +255,12 @@ pub struct App {
     clipboard_paths: Vec<PathBuf>,
     /// The things that can be taken back, newest last.
     undo_stack: Vec<crate::undo::Entry>,
+    /// The user wants to take something back, but the work is not done yet.
+    ///
+    /// A copy or a move is only written down when it is really finished, so
+    /// an undo that comes while the work is still going would find an empty
+    /// stack. The request waits for the queue instead.
+    undo_after_queue: bool,
     queue: Vec<QueueItem>,
     /// Counter for the stable task ids.
     next_queue_id: u64,
@@ -410,6 +416,7 @@ impl App {
             clipboard: ClipboardOp::None,
             clipboard_paths: Vec::new(),
             undo_stack: Vec::new(),
+            undo_after_queue: false,
             queue: load_queue(),
             next_queue_id: 0,
             queue_state: ratatui::widgets::ListState::default(),
@@ -632,6 +639,10 @@ impl App {
                     Err(mpsc::error::TryRecvError::Disconnected) => {
                         self.queue_rx = None;
                         self.queue_running = false;
+                        // The worker is gone without saying that it is done.
+                        // A request that was waiting for it is dropped, so it
+                        // does not fire when the next queue is finished.
+                        self.undo_after_queue = false;
                     }
                     Err(mpsc::error::TryRecvError::Empty) => {}
                 }
@@ -3783,6 +3794,31 @@ impl App {
                 });
                 save_queue(&self.queue);
                 self.refresh();
+
+                // The user asked to take something back while the work was
+                // still going. Now the work is done, so the step is on the
+                // stack and the request can be done.
+                if self.undo_after_queue {
+                    self.undo_after_queue = false;
+                    // Only the work itself is taken back. If the work failed
+                    // there is no step for it, and something else the user
+                    // did in the meantime is not thrown away.
+                    let work = self.undo_stack.iter().rposition(|entry| {
+                        matches!(
+                            entry.step,
+                            crate::undo::Step::Copied { .. } | crate::undo::Step::Moved { .. }
+                        )
+                    });
+                    match work {
+                        Some(position) => self.undo_at(position).await?,
+                        None => {
+                            self.notice = Some(
+                                "The work did not finish, so there is nothing to take back"
+                                    .to_string(),
+                            );
+                        }
+                    }
+                }
             }
         }
         Ok(())
@@ -4783,12 +4819,30 @@ impl App {
     ///
     /// A step that cannot be made safe is put back on the stack, so the user
     /// can try again after fixing what is in the way.
+    ///
+    /// A copy or a move is only written down when it is really finished. If
+    /// such work is still going and there is nothing else to take back, the
+    /// request waits for the work instead of doing nothing at all.
     async fn handle_undo(&mut self) -> Result<()> {
-        let Some(entry) = self.undo_stack.pop() else {
+        if self.queue_running && self.undo_stack.is_empty() {
+            self.undo_after_queue = true;
+            self.notice = Some("Waiting for the work to finish".to_string());
+            return Ok(());
+        }
+        self.undo_at(self.undo_stack.len().saturating_sub(1)).await
+    }
+
+    /// Take back the step that is at this place in the stack.
+    ///
+    /// A step that cannot be made safe goes back to the place it came from,
+    /// so the user can try again after fixing what is in the way.
+    async fn undo_at(&mut self, position: usize) -> Result<()> {
+        if position >= self.undo_stack.len() {
             self.notice = Some("Nothing to undo".to_string());
             return Ok(());
-        };
+        }
 
+        let entry = self.undo_stack.remove(position);
         match crate::undo::take_back(&entry.step).await {
             Ok(message) => {
                 self.notice = Some(message);
@@ -4796,7 +4850,7 @@ impl App {
                 self.refresh();
             }
             Err(reason) => {
-                self.undo_stack.push(entry);
+                self.undo_stack.insert(position, entry);
                 self.notice = Some(reason);
             }
         }
