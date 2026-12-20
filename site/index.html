@@ -5,6 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>rfn — a terminal file manager</title>
 <meta name="description" content="rfn is a terminal file manager written in Rust: three columns, previews for almost anything, vim keys, undo and folder history.">
+<meta property="og:title" content="rfn — a terminal file manager">
+<meta property="og:description" content="A terminal file manager written in Rust: three columns, background previews for almost anything, vim keys, and a conflict-aware 50-step undo.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://aashman16wi.github.io/rfn/">
+<meta property="og:image" content="https://aashman16wi.github.io/rfn/assets/og-preview.png">
+<meta property="og:site_name" content="rfn">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="rfn — a terminal file manager">
+<meta name="twitter:description" content="A terminal file manager written in Rust: three columns, background previews for almost anything, vim keys, and a conflict-aware 50-step undo.">
+<meta name="twitter:image" content="https://aashman16wi.github.io/rfn/assets/og-preview.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -14,6 +25,7 @@
     <a class="brand" href="index.html">rfn</a>
     <nav class="nav">
       <a href="#install">install</a>
+      <a href="#shell">shell</a>
       <a href="#features">features</a>
       <a href="#keys">keys</a>
       <a href="https://github.com/Aashman16wi/rfn">github</a>
@@ -39,17 +51,62 @@
     </div>
   </div>
 
-  <div class="term">
-    <div class="bar">three columns: parent &middot; files &middot; preview</div>
-    <pre> rfn  ~ › projects › rfn                                                        12 items
-╭ projects ─────────────╮ ╭ rfn ──────────────────────────────────╮ ╭ Preview ───────────────────────────────╮
-│     dotfiles/          │ │▍    Cargo.toml                    1.3K | │ [package]                              │
-│     notes/             │ │     README.md                     2.1K │ │ name = "rfn"                           │
-│     scratch/           │ │     src/                               │ │ version = "0.2.0"                      │
-│                       │ │     .gitignore                     20B │ │                                        │
-│                       │ │     rust-toolchain.toml              42B │ │                                        │
-╰───────────────────────╯ ╰───────────────────────────────────────╯ ╰────────────────────────────────────────╯
- NORMAL     Cargo.toml  1.3K  2h  rw-r--r--                    preview   git   name↓   ?  help</pre>
+  <div class="why">
+    <h2 class="why-title">why rfn?</h2>
+    <div class="why-grid">
+      <div class="card why-card">
+        <h3>Zero-Freeze Async Previews</h3>
+        <p>Images (Kitty, iTerm2, Sixel — with the half-block fallback), PDFs,
+          SVGs, archives and hex dumps are rendered in the background, so a big
+          or slow file never blocks the window.</p>
+      </div>
+      <div class="card why-card">
+        <h3>Conflict-Aware Undo <code>u</code> / <code>Ctrl+z</code></h3>
+        <p>A fifty-step undo stack for renames, new files, copies, moves, links
+          and trash. If the file changed since that step, the undo refuses
+          instead of overwriting it — and stays on the stack.</p>
+      </div>
+      <div class="card why-card">
+        <h3>Batteries-Included TUI</h3>
+        <p>Drive mounting (<code>Ctrl+d</code>), live disk watching, ripgrep
+          content search (<code>f</code>) and a multi-core fuzzy filter
+          (<code>/</code>) — no chaining four commands to understand a
+          directory.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="demo">
+    <div class="bar">demo &mdash; rfn in a real terminal</div>
+    <div class="demo-body" id="demo-body">
+      <p class="demo-fallback">
+        No recording here yet &mdash; drop <code>assets/demo.gif</code> (or
+        <code>assets/demo.mp4</code>) into the repo and it shows up in this
+        frame.
+      </p>
+    </div>
+  </div>
+
+  <div class="term" id="term" data-theme="tokyo-night">
+    <div class="bar">
+      <span>three columns: parent &middot; files &middot; preview</span>
+      <span class="themes" role="group" aria-label="theme preview">
+        <span class="keyhint">Ctrl+t</span>
+        <button class="theme-btn" type="button" data-theme="tokyo-night" aria-pressed="true">tokyo-night</button>
+        <button class="theme-btn" type="button" data-theme="catppuccin-mocha" aria-pressed="false">catppuccin-mocha</button>
+        <button class="theme-btn" type="button" data-theme="gruvbox-dark" aria-pressed="false">gruvbox-dark</button>
+        <button class="theme-btn" type="button" data-theme="nord" aria-pressed="false">nord</button>
+      </span>
+    </div>
+    <pre> <span class="crumb">rfn  ~ › projects › rfn</span>                                                                                <span class="dim">12 items</span>
+╭<span class="btitle"> projects </span>──────────────╮ ╭<span class="btitle"> rfn </span>───────────────────────────────────╮ ╭<span class="btitle"> Preview </span>───────────────────────────────╮
+│<span class="dir">  dotfiles/</span>             │ │<span class="sel"><span class="cbar">▍</span> Cargo.toml</span>                       <span class="size">1.3K</span> │ │[package]                               │
+│<span class="dir">  notes/</span>                │ │  README.md                        <span class="size">2.1K</span> │ │name = "rfn"                            │
+│<span class="dir">  scratch/</span>              │ │<span class="dir">  src/</span>                                  │ │version = "0.2.0"                       │
+│                        │ │  .gitignore                        <span class="size">20B</span> │ │                                        │
+│                        │ │  rust-toolchain.toml               <span class="size">42B</span> │ │                                        │
+╰────────────────────────╯ ╰────────────────────────────────────────╯ ╰────────────────────────────────────────╯
+ <span class="mode">NORMAL</span>     Cargo.toml  <span class="size">1.3K</span>  2h  rw-r--r--                    <span class="hint">preview   git   name↓   ?  help</span>                  </pre>
   </div>
 
   <section id="install">
@@ -98,6 +155,45 @@ cargo build --release
       <a class="btn" href="https://github.com/Aashman16wi/rfn/releases">Downloads</a>
       <a class="btn" href="https://crates.io/crates/rfn">crates.io</a>
       <a class="btn" href="https://github.com/Aashman16wi/rfn/blob/main/README.md">Full readme</a>
+    </div>
+  </section>
+
+  <section id="shell">
+    <h2 class="section">Shell integration (cd on quit)</h2>
+    <p class="lead">
+      Run <code>r</code> instead of <code>rfn</code> and when you quit, the
+      shell follows the entry that was on the screen. The path travels through a
+      file: while rfn is open the screen belongs to rfn, so
+      <code>$(rfn --print-path)</code> would send the window to a pipe and you
+      would never see it. With <code>--print-path=FILE</code> the path is
+      written when rfn closes, and the wrapper <code>cd</code>s there if it is
+      a folder.
+    </p>
+
+    <h3>Bash / Zsh</h3>
+    <pre><span class="c"># ~/.bashrc or ~/.zshrc</span>
+r() {
+  rfn --print-path=/tmp/rfn-path
+  [ -d "$(cat /tmp/rfn-path)" ] &amp;&amp; cd "$(cat /tmp/rfn-path)"
+}</pre>
+
+    <h3>Fish</h3>
+    <pre><span class="c"># ~/.config/fish/config.fish</span>
+function r
+  rfn --print-path=/tmp/rfn-path
+  set dir (cat /tmp/rfn-path)
+  if test -d "$dir"
+    cd $dir
+  end
+end</pre>
+
+    <div class="note">
+      <strong>Why a file?</strong> The screen is an alternate screen that rfn
+      owns while it runs; a <code>$(...)</code> substitution would capture the
+      output instead of showing it, so you would be driving rfn blind. The file
+      form keeps the window exactly as it is and hands the path over afterwards.
+      Plain <code>rfn --print-path</code> (no <code>=FILE</code>) prints the
+      path after the window is gone, for scripts that do not need the TUI.
     </div>
   </section>
 
@@ -154,7 +250,7 @@ cargo build --release
         <strong>visual selection</strong>, and <strong>unpacking archives</strong> with
         <code>e</code> into a folder of their own.</li>
       <li><strong>Sorting</strong> by name, size, time, extension or type, folders first
-        or last, and four themes (<code>Ctrl+t</code> changes theme without restarting).</li>
+        or last, and sixteen themes (<code>Ctrl+t</code> changes theme without restarting).</li>
     </ul>
 
     <div class="note">
@@ -220,9 +316,105 @@ cargo build --release
     Source, issues and downloads are on
     <a href="https://github.com/Aashman16wi/rfn">github.com/Aashman16wi/rfn</a>.
     Its sibling project is
-    <a href="https://github.com/Aashman16wi/lsr">lsr</a>, a modern ls.
+    <a href="https://aashman16wi.github.io/lsr/">lsr</a>, a modern ls.
   </div>
 </footer>
+
+<script>
+// --- theme preview: the four palettes are real rfn themes (Ctrl+t in the app) ---
+(function () {
+  var term = document.getElementById('term');
+  var buttons = document.querySelectorAll('.theme-btn');
+  buttons.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      term.setAttribute('data-theme', btn.getAttribute('data-theme'));
+      buttons.forEach(function (b) {
+        b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+      });
+    });
+  });
+})();
+
+// --- copy buttons on every code block (the ASCII mockup is not code) ---
+(function () {
+  function fallbackCopy(text, done) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { /* leave the button alone */ }
+    ta.remove();
+  }
+
+  document.querySelectorAll('pre').forEach(function (pre) {
+    if (pre.closest('.term')) return;
+
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'copy-btn';
+    btn.textContent = 'copy';
+    pre.appendChild(btn);
+
+    btn.addEventListener('click', function () {
+      var clone = pre.cloneNode(true);
+      var cloneBtn = clone.querySelector('.copy-btn');
+      if (cloneBtn) cloneBtn.remove();
+      var text = clone.textContent;
+
+      function done() {
+        btn.textContent = 'copied!';
+        btn.classList.add('ok');
+        setTimeout(function () {
+          btn.textContent = 'copy';
+          btn.classList.remove('ok');
+        }, 1500);
+      }
+
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(done, function () {
+          fallbackCopy(text, done);
+        });
+      } else {
+        fallbackCopy(text, done);
+      }
+    });
+  });
+})();
+
+// --- demo recording: try assets/demo.gif, then assets/demo.mp4, else keep the note ---
+(function () {
+  var body = document.getElementById('demo-body');
+  if (!body) return;
+
+  function keepFallback() { /* the message stays as it is */ }
+
+  function tryMp4() {
+    var video = document.createElement('video');
+    video.controls = true;
+    video.loop = true;
+    video.muted = true;
+    video.playsInline = true;
+    video.setAttribute('aria-label', 'rfn running in a real terminal');
+    video.addEventListener('loadeddata', function () {
+      body.textContent = '';
+      body.appendChild(video);
+    });
+    video.addEventListener('error', keepFallback);
+    video.src = 'assets/demo.mp4';
+  }
+
+  var img = document.createElement('img');
+  img.alt = 'rfn running in a real terminal';
+  img.addEventListener('load', function () {
+    body.textContent = '';
+    body.appendChild(img);
+  });
+  img.addEventListener('error', tryMp4);
+  img.src = 'assets/demo.gif';
+})();
+</script>
 
 </body>
 </html>

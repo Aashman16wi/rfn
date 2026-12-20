@@ -399,16 +399,30 @@ footer a {
   border: 1px solid var(--line);
   border-radius: 9px;
   overflow: hidden;
-  background: var(--panel-2);
+  background: var(--t-bg);
   margin: 1rem 0;
+  /* tokyo-night, rfn's default theme */
+  --t-bg: #1a1b26;
+  --t-fg: #c0caf5;
+  --t-accent: #7aa2f7;
+  --t-dir: #7aa2f7;
+  --t-exec: #9ece6a;
 }
 
-.term .bar {
+.term .bar,
+.demo .bar {
   border-bottom: 1px solid var(--line);
   padding: 0.4rem 0.8rem;
   color: var(--dim);
   font-size: 0.8rem;
   background: var(--panel);
+}
+
+.term .bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
 }
 
 .term pre {
@@ -418,6 +432,211 @@ footer a {
   font-size: 0.78rem;
   line-height: 1.35;
   padding: 1rem;
+  background: transparent;
+  color: var(--t-fg);
+}
+
+/* ------------------------------------------------------------- why strip */
+
+.why {
+  margin-top: 2rem;
+}
+
+.why-title {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin: 0 0 0.8rem;
+}
+
+.why-title::before {
+  content: "$ ";
+  color: var(--accent);
+}
+
+.why-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 0.9rem;
+}
+
+.why-card {
+  cursor: default;
+}
+
+.why-card:hover {
+  transform: none;
+}
+
+.why-card h3 {
+  margin: 0 0 0.4rem;
+  font-size: 0.98rem;
+  color: #eaf2fb;
+}
+
+.why-card h3 code {
+  font-size: 0.8em;
+}
+
+.why-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+/* ------------------------------------------------------------ demo frame */
+
+.demo {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--panel-2);
+  margin: 1.25rem 0 1rem;
+}
+
+.demo-fallback {
+  margin: 0;
+  padding: 2.5rem 1.25rem;
+  text-align: center;
+  color: var(--dim);
+  font-size: 0.9rem;
+}
+
+.demo-body img,
+.demo-body video {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* ---------------------------------------------------------- copy buttons */
+
+pre {
+  position: relative;
+}
+
+.copy-btn {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.45rem;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  border-radius: 6px;
+  padding: 0.08rem 0.5rem;
+  font-family: inherit;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+pre:hover .copy-btn,
+.copy-btn:focus-visible {
+  opacity: 1;
+}
+
+.copy-btn.ok {
+  color: var(--accent);
+  border-color: var(--accent-dim);
+}
+
+@media (hover: none) {
+  .copy-btn {
+    opacity: 1;
+  }
+}
+
+/* ------------------------------------------------------- theme switcher */
+
+.themes {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+
+.keyhint {
+  color: var(--accent-dim);
+  font-size: 0.72rem;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 0.05rem 0.4rem;
+}
+
+.theme-btn {
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 0.1rem 0.6rem;
+  font-family: inherit;
+  font-size: 0.74rem;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.theme-btn:hover {
+  color: var(--text);
+  border-color: var(--accent-dim);
+}
+
+.theme-btn[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent-dim);
+}
+
+/* the four palettes below use rfn's own colors from `rfn --themes` */
+
+.term[data-theme="catppuccin-mocha"] {
+  --t-bg: #1e1e2e;
+  --t-fg: #cdd6f4;
+  --t-accent: #89b4fa;
+  --t-dir: #89b4fa;
+  --t-exec: #a6e3a1;
+}
+
+.term[data-theme="gruvbox-dark"] {
+  --t-bg: #282828;
+  --t-fg: #ebdbb2;
+  --t-accent: #83a598;
+  --t-dir: #83a598;
+  --t-exec: #b8bb26;
+}
+
+.term[data-theme="nord"] {
+  --t-bg: #2e3440;
+  --t-fg: #d8dee9;
+  --t-accent: #88c0d0;
+  --t-dir: #88c0d0;
+  --t-exec: #a3be8c;
+}
+
+.term .crumb,
+.term .btitle,
+.term .cbar {
+  color: var(--t-accent);
+}
+
+.term .dir {
+  color: var(--t-dir);
+}
+
+.term .sel {
+  font-weight: 700;
+}
+
+.term .mode {
+  color: var(--t-exec);
+}
+
+.term .dim,
+.term .size,
+.term .hint {
+  opacity: 0.55;
 }
 
 @media (max-width: 640px) {
