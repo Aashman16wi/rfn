@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rfn — a terminal file manager</title>
+<meta name="description" content="rfn is a terminal file manager written in Rust: three columns, previews for almost anything, vim keys, undo and folder history.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap">
+    <a class="brand" href="index.html">rfn</a>
+    <nav class="nav">
+      <a href="#install">install</a>
+      <a href="#features">features</a>
+      <a href="#keys">keys</a>
+      <a href="https://github.com/Aashman16wi/rfn">github</a>
+      <a href="https://crates.io/crates/rfn">crates.io</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <div class="hero">
+    <h1>rfn<span class="cursor">_</span></h1>
+    <p class="tagline">
+      A terminal file manager with three columns, a preview pane for almost
+      anything you can throw at it, vim keys, and an undo that refuses to throw
+      away something you changed since.
+    </p>
+    <div class="meta">
+      <span class="pill hot">v0.2.0</span>
+      <span class="pill">MIT OR Apache-2.0</span>
+      <span class="pill">Rust</span>
+      <span class="pill">Linux &middot; macOS</span>
+    </div>
+  </div>
+
+  <div class="term">
+    <div class="bar">three columns: parent &middot; files &middot; preview</div>
+    <pre> rfn  ~ › projects › rfn                                                        12 items
+╭ projects ─────────────╮ ╭ rfn ──────────────────────────────────╮ ╭ Preview ───────────────────────────────╮
+│     dotfiles/          │ │▍    Cargo.toml                    1.3K | │ [package]                              │
+│     notes/             │ │     README.md                     2.1K │ │ name = "rfn"                           │
+│     scratch/           │ │     src/                               │ │ version = "0.2.0"                      │
+│                       │ │     .gitignore                     20B │ │                                        │
+│                       │ │     rust-toolchain.toml              42B │ │                                        │
+╰───────────────────────╯ ╰───────────────────────────────────────╯ ╰────────────────────────────────────────╯
+ NORMAL     Cargo.toml  1.3K  2h  rw-r--r--                    preview   git   name↓   ?  help</pre>
+  </div>
+
+  <section id="install">
+    <h2 class="section">Install</h2>
+
+    <h3>From crates.io</h3>
+    <pre><span class="c"># the published version, with all the preview features</span>
+cargo install rfn</pre>
+
+    <h3>Prebuilt program</h3>
+    <p class="lead">
+      The <a href="https://github.com/Aashman16wi/rfn/releases">releases page</a>
+      has a program for every system that is built:
+    </p>
+    <table>
+      <thead>
+        <tr><th>System</th><th>File</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Linux (x86-64)</td>
+          <td><a href="https://github.com/Aashman16wi/rfn/releases/latest/download/rfn-x86_64-unknown-linux-gnu.tar.gz">rfn-x86_64-unknown-linux-gnu.tar.gz</a></td>
+        </tr>
+        <tr>
+          <td>macOS (Intel)</td>
+          <td><a href="https://github.com/Aashman16wi/rfn/releases/latest/download/rfn-x86_64-apple-darwin.tar.gz">rfn-x86_64-apple-darwin.tar.gz</a></td>
+        </tr>
+        <tr>
+          <td>macOS (Apple silicon)</td>
+          <td><a href="https://github.com/Aashman16wi/rfn/releases/latest/download/rfn-aarch64-apple-darwin.tar.gz">rfn-aarch64-apple-darwin.tar.gz</a></td>
+        </tr>
+      </tbody>
+    </table>
+    <pre><span class="c"># take the program out of the archive and put it on your PATH</span>
+tar -xzf rfn-x86_64-unknown-linux-gnu.tar.gz
+install -Dm755 rfn-x86_64-unknown-linux-gnu/rfn ~/.local/bin/rfn</pre>
+
+    <h3>Build it yourself</h3>
+    <pre>git clone https://github.com/Aashman16wi/rfn
+cd rfn
+cargo build --release
+./target/release/rfn</pre>
+
+    <div class="links">
+      <a class="btn primary" href="https://github.com/Aashman16wi/rfn">GitHub</a>
+      <a class="btn" href="https://github.com/Aashman16wi/rfn/releases">Downloads</a>
+      <a class="btn" href="https://crates.io/crates/rfn">crates.io</a>
+      <a class="btn" href="https://github.com/Aashman16wi/rfn/blob/main/README.md">Full readme</a>
+    </div>
+  </section>
+
+  <section id="features">
+    <h2 class="section">Features</h2>
+
+    <h3>Looking at files</h3>
+    <ul class="plain">
+      <li><strong>Three columns</strong> — parent directory, current directory, preview.</li>
+      <li><strong>Previews</strong> — text and source (200 lines), images through the
+        terminal's graphics protocol, SVG and PDF as a thumbnail, PDF text when a
+        thumbnail cannot be made, the contents of zip/tar/tar.gz/tar.xz/tar.bz2/tar.zst,
+        and binary files as bytes with the offset.</li>
+      <li><strong>Previews are made in the background</strong>, so a big picture or a
+        slow file never freezes the window.</li>
+      <li><strong>The window follows the disk</strong> — a file that appears or
+        disappears shows up on its own, and one changed in another program is
+        previewed again.</li>
+      <li><strong>Git status</strong> markers on every file.</li>
+    </ul>
+
+    <h3>Moving around</h3>
+    <ul class="plain">
+      <li><strong>Vim keys</strong> and a fuzzy search filter that stays quick in big
+        folders (names are matched as bytes, on every core, and a new letter only
+        looks at the names that still match).</li>
+      <li><strong>Search inside the files</strong> with ripgrep (<code>f</code>): the
+        places that matched are listed and <code>Enter</code> opens the file at that line.</li>
+      <li><strong>The mouse works</strong> — click to pick, double click to open, the
+        wheel scrolls whatever is under it.</li>
+      <li><strong>Tabs</strong>, each with its own directory, selection and search,
+        restored when rfn starts again.</li>
+      <li><strong>Folder history</strong> (<code>[</code> / <code>]</code>) — back and
+        forward through the folders you were in, like a browser, across restarts.</li>
+      <li><strong>Go to a path</strong> with <code>:</code> or <code>Ctrl+p</code>.</li>
+    </ul>
+
+    <h3>Changing things</h3>
+    <ul class="plain">
+      <li><strong>Undo</strong> (<code>u</code> / <code>Ctrl+z</code>) for the last fifty
+        steps: a rename, a new file, a new folder, a copy, a move, a link and a file
+        that went to the trash. A step that cannot be made safe refuses itself instead
+        of throwing away something that changed since — and it stays on the stack.</li>
+      <li><strong>Copy, cut, paste, rename, create, delete.</strong> Copying is careful:
+        links stay links, two folders are merged instead of replaced, and a folder is
+        never put inside itself.</li>
+      <li><strong>Symlinks</strong> with <code>z</code>; a link in the same folder
+        points at the file by name, so it survives the folder being moved.</li>
+      <li><strong>Drives</strong> with <code>Ctrl+d</code> — the partitions of the
+        machine with their size, file system and mount point, mountable and
+        unmountable from the list.</li>
+      <li><strong>Permissions</strong> with <code>C</code> (the rights in words, then
+        three or four digits), <strong>bulk rename</strong> in <code>$EDITOR</code>,
+        <strong>visual selection</strong>, and <strong>unpacking archives</strong> with
+        <code>e</code> into a folder of their own.</li>
+      <li><strong>Sorting</strong> by name, size, time, extension or type, folders first
+        or last, and four themes (<code>Ctrl+t</code> changes theme without restarting).</li>
+    </ul>
+
+    <div class="note">
+      <strong>For the shell:</strong> while rfn is open it tells the terminal which
+      folder you are in (the OSC 7 code), so a terminal that understands it keeps your
+      prompt pointing at the right place. <code>rfn --print-path</code> prints the path
+      of the entry that was on the screen.
+    </div>
+  </section>
+
+  <section id="keys">
+    <h2 class="section">Keys</h2>
+    <p class="lead">The defaults. Everything can be rebound in the config.</p>
+    <table>
+      <thead>
+        <tr><th>Key</th><th>What it does</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>j</code> / <code>k</code></td><td>Move down / up</td></tr>
+        <tr><td><code>h</code> / <code>l</code></td><td>Parent directory / enter directory or open a file</td></tr>
+        <tr><td><code>:</code> / <code>Ctrl+p</code></td><td>Go to a path</td></tr>
+        <tr><td><code>[</code> / <code>]</code></td><td>Back / forward through the folders you were in</td></tr>
+        <tr><td><code>/</code> / <code>f</code></td><td>Search in the names / search inside the files</td></tr>
+        <tr><td><code>n</code> / <code>N</code></td><td>New file / new directory</td></tr>
+        <tr><td><code>y</code> / <code>x</code> / <code>p</code></td><td>Copy / cut / paste</td></tr>
+        <tr><td><code>u</code> / <code>Ctrl+z</code></td><td>Take the last thing back</td></tr>
+        <tr><td><code>z</code></td><td>Make a link to the file on the screen</td></tr>
+        <tr><td><code>C</code></td><td>Change the permissions of a file</td></tr>
+        <tr><td><code>e</code></td><td>Unpack an archive into a new folder</td></tr>
+        <tr><td><code>d</code> / <code>Delete</code></td><td>Delete (asks first; moves to trash by default)</td></tr>
+        <tr><td><code>Ctrl+d</code></td><td>The drives of the machine (mount and unmount)</td></tr>
+        <tr><td><code>t</code> / <code>w</code></td><td>New tab / close tab</td></tr>
+        <tr><td><code>Q</code></td><td>Transfer queue</td></tr>
+        <tr><td><code>?</code></td><td>Help, with all of them</td></tr>
+        <tr><td><code>q</code> / <code>Ctrl+c</code></td><td>Quit</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="notes">
+    <h2 class="section">Good to know</h2>
+    <ul class="plain">
+      <li>This is a personal project and a work in progress. It is written for
+        terminals at least 100 columns wide.</li>
+      <li><strong>Only Linux is tested.</strong> macOS is built by the release
+        workflow, but nobody has run rfn there yet.</li>
+      <li>On macOS the trash browser (<code>T</code>) and the undo of a file that went
+        to the trash are not there: the trash of macOS is a folder the system keeps for
+        itself, and a program cannot read or change it. Everywhere else both work.</li>
+      <li>Image previews use the Kitty, iTerm2 or Sixel protocol when the terminal has
+        one, and fall back to half-block characters when it does not.</li>
+      <li>PDF and SVG thumbnails are made by other programs (<code>pdftoppm</code> and
+        <code>rsvg-convert</code>); searching inside files uses <code>rg</code>. rfn
+        tells you when one of them is missing instead of failing.</li>
+    </ul>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    rfn is written in Rust and licensed under MIT OR Apache-2.0.
+    Source, issues and downloads are on
+    <a href="https://github.com/Aashman16wi/rfn">github.com/Aashman16wi/rfn</a>.
+    Its sibling project is
+    <a href="https://github.com/Aashman16wi/lsr">lsr</a>, a modern ls.
+  </div>
+</footer>
+
+</body>
+</html>
