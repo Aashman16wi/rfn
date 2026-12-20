@@ -8,9 +8,11 @@ Output "/home/aashmanr/rfn/site/assets/demo.gif"
 
 Set FontFamily "JetBrainsMono Nerd Font Mono"
 Set FontSize 16
-Set Width 1040
+Set Width 1240
 Set Height 560
 Set Framerate 15
+# enough columns for all three panes: 1240 - 2*24 padding = ~1190px = ~124 cols
+Set Padding 24
 
 Env HOME "/tmp/rfn-demo-home"
 
