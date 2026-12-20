@@ -17,6 +17,7 @@
 <meta name="twitter:description" content="A terminal file manager written in Rust: three columns, background previews for almost anything, vim keys, and a conflict-aware 50-step undo.">
 <meta name="twitter:image" content="https://aashman16wi.github.io/rfn/assets/og-preview.png">
 <link rel="stylesheet" href="style.css">
+<script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
 
@@ -24,6 +25,7 @@
   <div class="wrap">
     <a class="brand" href="index.html">rfn</a>
     <nav class="nav">
+      <a href="#clips">clips</a>
       <a href="#install">install</a>
       <a href="#shell">shell</a>
       <a href="#features">features</a>
@@ -48,6 +50,13 @@
       <span class="pill">MIT OR Apache-2.0</span>
       <span class="pill">Rust</span>
       <span class="pill">Linux &middot; macOS</span>
+    </div>
+    <div class="stats">
+      <span><strong>4.8 MB</strong> binary</span>
+      <span><strong>~40 ms</strong> startup</span>
+      <span><strong>16</strong> themes</span>
+      <span><strong>58</strong> rebindable keys</span>
+      <span><strong>50</strong>-step undo</span>
     </div>
   </div>
 
@@ -108,6 +117,38 @@
 ╰────────────────────────╯ ╰────────────────────────────────────────╯ ╰────────────────────────────────────────╯
  <span class="mode">NORMAL</span>     Cargo.toml  <span class="size">1.3K</span>  2h  rw-r--r--                    <span class="hint">preview   git   name↓   ?  help</span>                  </pre>
   </div>
+
+  <section id="clips">
+    <h2 class="section">More clips</h2>
+    <p class="lead">Same terminal, same recording flow — just shorter. They
+      play when they scroll into view.</p>
+    <div class="clip-grid">
+      <figure class="clip">
+        <video controls muted loop playsinline preload="metadata"
+               aria-label="rfn theme picker switching themes">
+          <source src="assets/gallery/themes.mp4" type="video/mp4">
+        </video>
+        <figcaption><code>Ctrl+t</code> &mdash; three themes in nine seconds,
+          written straight to your config.</figcaption>
+      </figure>
+      <figure class="clip">
+        <video controls muted loop playsinline preload="metadata"
+               aria-label="rfn preview pane showing an image, a pdf and an archive">
+          <source src="assets/gallery/previews.mp4" type="video/mp4">
+        </video>
+        <figcaption>The preview pane follows the cursor: zip contents, Rust
+          source, a PDF thumbnail, and an image in full color.</figcaption>
+      </figure>
+      <figure class="clip">
+        <video controls muted loop playsinline preload="metadata"
+               aria-label="rfn fuzzy filter narrowing the file list">
+          <source src="assets/gallery/search.mp4" type="video/mp4">
+        </video>
+        <figcaption><code>/</code> narrows the list as you type &mdash; one
+          keystroke, every core, no lag in big folders.</figcaption>
+      </figure>
+    </div>
+  </section>
 
   <section id="install">
     <h2 class="section">Install</h2>
@@ -381,6 +422,43 @@ end</pre>
       }
     });
   });
+})();
+
+// --- scroll reveal: sections rise in once, and never stay hidden ---
+(function () {
+  var sel = 'section, .why, .demo, .term';
+  function showAll() {
+    var all = document.querySelectorAll(sel);
+    for (var i = 0; i < all.length; i++) all[i].classList.add('in');
+  }
+  if (!('IntersectionObserver' in window)) { showAll(); return; }
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) {
+      if (e.isIntersecting) {
+        e.target.classList.add('in');
+        io.unobserve(e.target);
+      }
+    });
+  }, { threshold: 0.05 });
+  var els = document.querySelectorAll(sel);
+  for (var i = 0; i < els.length; i++) io.observe(els[i]);
+})();
+
+// --- gallery clips play only while visible (pause off-screen) ---
+(function () {
+  var vids = document.querySelectorAll('.clip video');
+  if (!vids.length || !('IntersectionObserver' in window)) return;
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) {
+      if (e.isIntersecting) {
+        var p = e.target.play();
+        if (p && p.catch) p.catch(function () { /* controls stay available */ });
+      } else {
+        e.target.pause();
+      }
+    });
+  }, { threshold: 0.4 });
+  vids.forEach(function (v) { io.observe(v); });
 })();
 
 // --- demo recording: try assets/demo.mp4 (true colors), then assets/demo.gif, else keep the note ---
