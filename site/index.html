@@ -80,8 +80,8 @@
     <div class="bar">demo &mdash; rfn in a real terminal</div>
     <div class="demo-body" id="demo-body">
       <p class="demo-fallback">
-        No recording here yet &mdash; drop <code>assets/demo.gif</code> (or
-        <code>assets/demo.mp4</code>) into the repo and it shows up in this
+        No recording here yet &mdash; drop <code>assets/demo.mp4</code> (or
+        <code>assets/demo.gif</code>) into the repo and it shows up in this
         frame.
       </p>
     </div>
@@ -383,36 +383,37 @@ end</pre>
   });
 })();
 
-// --- demo recording: try assets/demo.gif, then assets/demo.mp4, else keep the note ---
+// --- demo recording: try assets/demo.mp4 (true colors), then assets/demo.gif, else keep the note ---
 (function () {
   var body = document.getElementById('demo-body');
   if (!body) return;
 
   function keepFallback() { /* the message stays as it is */ }
 
-  function tryMp4() {
-    var video = document.createElement('video');
-    video.controls = true;
-    video.loop = true;
-    video.muted = true;
-    video.playsInline = true;
-    video.setAttribute('aria-label', 'rfn running in a real terminal');
-    video.addEventListener('loadeddata', function () {
+  function tryGif() {
+    var img = document.createElement('img');
+    img.alt = 'rfn running in a real terminal';
+    img.addEventListener('load', function () {
       body.textContent = '';
-      body.appendChild(video);
+      body.appendChild(img);
     });
-    video.addEventListener('error', keepFallback);
-    video.src = 'assets/demo.mp4';
+    img.addEventListener('error', keepFallback);
+    img.src = 'assets/demo.gif';
   }
 
-  var img = document.createElement('img');
-  img.alt = 'rfn running in a real terminal';
-  img.addEventListener('load', function () {
+  var video = document.createElement('video');
+  video.controls = true;
+  video.loop = true;
+  video.muted = true;
+  video.autoplay = true;
+  video.playsInline = true;
+  video.setAttribute('aria-label', 'rfn running in a real terminal');
+  video.addEventListener('loadeddata', function () {
     body.textContent = '';
-    body.appendChild(img);
+    body.appendChild(video);
   });
-  img.addEventListener('error', tryMp4);
-  img.src = 'assets/demo.gif';
+  video.addEventListener('error', tryGif);
+  video.src = 'assets/demo.mp4';
 })();
 </script>
 

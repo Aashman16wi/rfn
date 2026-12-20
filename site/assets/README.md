@@ -4,9 +4,9 @@ The page picks these up on the next push — nothing else needs editing.
 
 | file | where it shows up | notes |
 |------|-------------------|-------|
-| `demo.gif` | the demo frame above the terminal mockup | a real terminal recording of rfn (1240×560, ~11s, ~381KB). Re-record with `vhs site/assets/demo.tape` from the repo root. If the gif is missing, the page tries `demo.mp4` next. |
-| `demo.mp4` | same frame, second choice | muted, looping, with controls |
-| `og-preview.png` | OpenGraph / Twitter share cards | 1200×630 PNG, frame 80 of `demo.gif`, referenced as `https://aashman16wi.github.io/rfn/assets/og-preview.png` |
+| `demo.mp4` | the demo frame above the terminal mockup (first choice) | a live kitty recording, true colors (1920×1080, ~12s, ~573KB). Re-record with `bash site/assets/record-mp4.sh` (Hyprland + kitty + wf-recorder). Autoplays, muted, looping. |
+| `demo.gif` | same frame, fallback | the VHS tape recording (1240×560, ~11s). Re-record with `vhs site/assets/demo.tape` from the repo root. Used if the mp4 is missing. |
+| `og-preview.png` | OpenGraph / Twitter share cards | 1200×630 PNG, frame at 4.5s of `demo.mp4`, referenced as `https://aashman16wi.github.io/rfn/assets/og-preview.png` |
 
-If `demo.gif` is deleted, the demo frame shows a placeholder note, and shared
-links render without an image.
+If `demo.mp4` is deleted, the demo frame falls back to `demo.gif`; if both are
+gone it shows a placeholder note, and shared links render without an image.
